@@ -6,7 +6,23 @@ export interface User {
   email: string;
   isLoggedIn: boolean;
   assessmentResult?: AssessmentResult;
+  totalPoints: number;
+  pointsByTopic: Record<string, number>;
+  pointHistory: PointEntry[];
+  currentPrizeTier: PrizeTier;
+  lastUpdated: number;
 }
+
+export interface PointEntry {
+  id: string;
+  activity: 'coding_learn' | 'coding_practice' | 'coding_test' | 'quiz' | 'topic_mastery' | 'material_download' | 'sandbox';
+  points: number;
+  topicId?: string;
+  timestamp: number;
+  description: string;
+}
+
+export type PrizeTier = 'None' | 'Bronze' | 'Silver' | 'Gold' | 'Platinum' | 'Diamond';
 
 export type Dimension = 'processing' | 'perception' | 'input' | 'understanding';
 
@@ -105,7 +121,7 @@ export interface Topic {
 export interface QuestionBank {
   mcqs: QuizQuestion[];
   fillBlanks: Array<{ id: string; question: string; answer: string }>;
-  matchFollowing: Array<{ id: string; term: string; definition: string }>;
+  matchFollowing: Array<{ id: string; term: string; definition: string; answer: string }>;
   trueFalse: Array<{ id: string; question: string; answer: boolean; explanation: string }>;
   shortAnswers: Array<{ id: string; question: string; answer: string }>;
   longAnswers: Array<{ id: string; question: string; answer: string }>;

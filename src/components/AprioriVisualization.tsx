@@ -387,7 +387,7 @@ const AprioriVisualization: React.FC<AprioriVisualizationProps> = ({ data, isLoa
                   <div className="space-y-6">
                     <div className="p-6 rounded-3xl bg-black/40 border border-white/5">
                       <h4 className="font-black text-xs uppercase opacity-40 mb-2">Item Placement Strategy</h4>
-                      <p className="text-sm leading-relaxed opacity-80">Based on rules with lift > 1.2, we recommend placing <strong>{data?.vizdata.rules[0]?.antecedent}</strong> near <strong>{data?.vizdata.rules[0]?.consequent}</strong> to maximize cross-sell potential.</p>
+                      <p className="text-sm leading-relaxed opacity-80">Based on rules with lift &gt; 1.2, we recommend placing <strong>{data?.vizdata.rules[0]?.antecedent}</strong> near <strong>{data?.vizdata.rules[0]?.consequent}</strong> to maximize cross-sell potential.</p>
                     </div>
                     <div className="p-6 rounded-3xl bg-black/40 border border-white/5">
                       <h4 className="font-black text-xs uppercase opacity-40 mb-2">Rule Density Audit</h4>

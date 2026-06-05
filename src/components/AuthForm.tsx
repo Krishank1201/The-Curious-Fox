@@ -25,13 +25,23 @@ const AuthForm: React.FC<AuthFormProps> = ({ onAuthSuccess, isDarkMode }) => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     // Simulate encryption and login
-    const userData: User = {
+    const baseUser = {
       firstName: isLogin ? 'Student' : formData.firstName,
       lastName: isLogin ? 'Fox' : formData.lastName,
       usn: isLogin ? '1RUA24CSE0000' : formData.usn,
       email: isLogin ? 'student@rvu.edu.in' : formData.email,
-      isLoggedIn: true
+      isLoggedIn: true,
     };
+
+    const userData: User = {
+      ...baseUser,
+      totalPoints: 0,
+      pointsByTopic: {},
+      pointHistory: [],
+      currentPrizeTier: 'None',
+      lastUpdated: Date.now()
+    };
+
     onAuthSuccess(userData);
   };
 

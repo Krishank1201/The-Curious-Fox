@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { HashRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { User, AssessmentResult } from './types';
@@ -9,8 +8,11 @@ import SubjectView from './components/SubjectView';
 import ModuleView from './components/ModuleView';
 import TopicDetail from './components/TopicDetail';
 import QuizPlatform from './components/QuizPlatform';
+import RewardsPage from './components/RewardsPage';
 import AssessmentFlow from './components/Assessment/AssessmentFlow';
+import ChatPage from './pages/ChatPage';
 import { AnimatePresence } from 'framer-motion';
+import { initializeUserPoints, getStoredUser } from './services/pointsManager';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -18,15 +20,17 @@ const App: React.FC = () => {
 
   // Initialize Auth from local storage
   useEffect(() => {
-    const savedUser = localStorage.getItem('curious_fox_user');
+    const savedUser = getStoredUser();
     if (savedUser) {
-      setUser(JSON.parse(savedUser));
+      const userWithPoints = initializeUserPoints(savedUser);
+      setUser(userWithPoints);
     }
   }, []);
 
   const handleLogin = (userData: User) => {
-    setUser(userData);
-    localStorage.setItem('curious_fox_user', JSON.stringify(userData));
+    const userWithPoints = initializeUserPoints(userData);
+    setUser(userWithPoints);
+    localStorage.setItem('curious_fox_user', JSON.stringify(userWithPoints));
   };
 
   const handleLogout = () => {
@@ -66,7 +70,7 @@ const App: React.FC = () => {
               
               <Route 
                 path="/" 
-                element={user ? <Home isDarkMode={isDarkMode} /> : <Navigate to="/auth" />} 
+                element={user ? <Home isDarkMode={isDarkMode} user={user} /> : <Navigate to="/auth" />} 
               />
               
               <Route 
@@ -86,12 +90,22 @@ const App: React.FC = () => {
 
               <Route 
                 path="/topic/:topicId" 
-                element={user ? <TopicDetail isDarkMode={isDarkMode} /> : <Navigate to="/auth" />} 
+                element={user ? <TopicDetail isDarkMode={isDarkMode} user={user} onUserUpdate={setUser} /> : <Navigate to="/auth" />} 
               />
 
               <Route 
                 path="/quiz" 
                 element={user ? <QuizPlatform isDarkMode={isDarkMode} /> : <Navigate to="/auth" />} 
+              />
+
+              <Route 
+                path="/rewards" 
+                element={user ? <RewardsPage user={user} isDarkMode={isDarkMode} /> : <Navigate to="/auth" />} 
+              />
+
+              <Route 
+                path="/chat" 
+                element={user ? <ChatPage isDarkMode={isDarkMode} /> : <Navigate to="/auth" />} 
               />
             </Routes>
           </AnimatePresence>

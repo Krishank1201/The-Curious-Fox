@@ -1,0 +1,99 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { Send } from 'lucide-react';
+import MessageBubble from './MessageBubble';
+import ModeToggle from './ModeToggle';
+import LoadingSpinner from '../common/LoadingSpinner';
+import { Message } from '../../services/chatApi';
+
+interface ChatAreaProps {
+  messages: Message[];
+  mode: 'dr_fox' | 'baby_fox';
+  onToggleMode: () => void;
+  onSendMessage: (content: string) => Promise<void>;
+  isLoading: boolean;
+  isDarkMode: boolean;
+}
+
+const ChatArea: React.FC<ChatAreaProps> = ({
+  messages,
+  mode,
+  onToggleMode,
+  onSendMessage,
+  isLoading,
+  isDarkMode,
+}) => {
+  const [input, setInput] = useState('');
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!input.trim() || isLoading) return;
+    const content = input.trim();
+    setInput('');
+    await onSendMessage(content);
+    // Reset textarea height
+    if (textareaRef.current) textareaRef.current.style.height = 'auto';
+  };
+
+  const adjustHeight = () => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 150)}px`;
+    }
+  };
+
+  return (
+    <div className="flex-1 flex flex-col h-full">
+      <div className="p-4 border-b border-inherit flex justify-between items-center">
+        <h2 className="text-lg font-bold">Dr. Fox Chat</h2>
+        <ModeToggle mode={mode} onToggle={onToggleMode} isDarkMode={isDarkMode} />
+      </div>
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {messages.length === 0 ? (
+          <div className="h-full flex items-center justify-center text-center opacity-50">
+            <div>
+              <p className="text-lg font-bold mb-2">Welcome to Curious Fox</p>
+              <p className="text-sm">Ask Dr. Fox anything about your subjects or upload documents.</p>
+            </div>
+          </div>
+        ) : (
+          messages.map(msg => (
+            <MessageBubble key={msg.id} role={msg.role} content={msg.content} sources={msg.sources} isDarkMode={isDarkMode} />
+          ))
+        )}
+        {isLoading && <LoadingSpinner />}
+        <div ref={messagesEndRef} />
+      </div>
+      <form onSubmit={handleSubmit} className="p-4 border-t border-inherit">
+        <div className="flex gap-2 items-end">
+          <textarea
+            ref={textareaRef}
+            value={input}
+            onChange={(e) => { setInput(e.target.value); adjustHeight(); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSubmit(e); } }}
+            placeholder="Ask Dr. Fox anything..."
+            rows={1}
+            className={`flex-1 px-4 py-3 rounded-2xl resize-none outline-none transition-all ${
+              isDarkMode ? 'bg-white/5 border-white/10 focus:border-orange-500' : 'bg-orange-50 border-orange-200 focus:border-orange-500'
+            }`}
+          />
+          <button
+            type="submit"
+            disabled={!input.trim() || isLoading}
+            className="w-12 h-12 rounded-xl bg-orange-500 text-white flex items-center justify-center hover:bg-orange-600 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+          >
+            <Send size={18} />
+          </button>
+        </div>
+        <p className="text-[10px] text-center mt-2 opacity-30">Shift+Enter for new line</p>
+      </form>
+    </div>
+  );
+};
+
+export default ChatArea;

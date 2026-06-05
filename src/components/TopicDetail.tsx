@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { GoogleGenAI } from '@google/genai';
 import { AIML_MODULE_4_TOPICS } from '../constants';
 import { runKMeans, runApriori, runPCA, KMeansResult, AprioriResult, PCAResult } from '../services/api';
+import { User, AdaptiveQuiz } from '../types';
 import KMeansVisualization from './KMeansVisualization';
 import AprioriVisualization from './AprioriVisualization';
 import PCAVisualization from './PCAVisualization';
@@ -15,7 +16,6 @@ import FoxRoadmap from './Roadmap/FoxRoadmap';
 import AdaptiveQuizView from './Quiz/AdaptiveQuizView';
 import { generateRoadmap, Roadmap } from '../services/roadmapEngine';
 import { generateAdaptiveQuiz } from '../services/quizEngine';
-import { AdaptiveQuiz } from '../types';
 import * as Icons from 'lucide-react';
 import { 
   LineChart, 
@@ -26,9 +26,12 @@ import {
   Tooltip, 
   ResponsiveContainer 
 } from 'recharts';
+import { addPoints } from '../services/pointsManager';
 
 interface TopicDetailProps {
   isDarkMode: boolean;
+  user?: User;
+  onUserUpdate?: (user: User) => void;
 }
 
 interface RunLog {
@@ -41,7 +44,7 @@ interface RunLog {
   time: string;
 }
 
-const TopicDetail: React.FC<TopicDetailProps> = ({ isDarkMode }) => {
+const TopicDetail: React.FC<TopicDetailProps> = ({ isDarkMode, user, onUserUpdate }) => {
   const { topicId } = useParams<{ topicId: string }>();
   const navigate = useNavigate();
   const topic = AIML_MODULE_4_TOPICS.find(t => t.id === topicId);
@@ -299,7 +302,9 @@ const TopicDetail: React.FC<TopicDetailProps> = ({ isDarkMode }) => {
           <CodingLab 
             algorithm={activeCodingAlgo} 
             isDarkMode={isDarkMode} 
-            onClose={() => setActiveCodingAlgo(null)} 
+            onClose={() => setActiveCodingAlgo(null)}
+            user={user}
+            onUserUpdate={onUserUpdate}
           />
         )}
       </AnimatePresence>
@@ -322,7 +327,21 @@ const TopicDetail: React.FC<TopicDetailProps> = ({ isDarkMode }) => {
                 onClose={() => setActiveAdaptiveQuiz(null)}
                 isDarkMode={isDarkMode}
                 onComplete={(score, total) => {
-                   setMasteryPoints(prev => prev + (score * 20));
+                   const masteryPointsEarned = score * 20;
+                   setMasteryPoints(prev => prev + masteryPointsEarned);
+                   
+                   // Add to global user points
+                   if (user) {
+                     const { user: updatedUser } = addPoints(
+                       user,
+                       'quiz',
+                       masteryPointsEarned,
+                       topicId,
+                       `Quiz completed: ${score}/${total} correct`
+                     );
+                     if (onUserUpdate) onUserUpdate(updatedUser);
+                   }
+                   
                    setActiveAdaptiveQuiz(null);
                    setActiveTab('overview');
                 }}

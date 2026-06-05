@@ -3,15 +3,18 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import * as Icons from 'lucide-react';
 import { drFox } from '../services/drFoxService';
-import { LabMode, PracticeType } from '../types';
+import { LabMode, PracticeType, User } from '../types';
+import { addPoints } from '../services/pointsManager';
 
 interface CodingLabProps {
   algorithm: 'kmeans' | 'apriori' | 'pca';
   onClose: () => void;
   isDarkMode: boolean;
+  user?: User;
+  onUserUpdate?: (user: User) => void;
 }
 
-const CodingLab: React.FC<CodingLabProps> = ({ algorithm, onClose, isDarkMode }) => {
+const CodingLab: React.FC<CodingLabProps> = ({ algorithm, onClose, isDarkMode, user, onUserUpdate }) => {
   const [mode, setMode] = useState<LabMode>('learn');
   const [practiceType, setPracticeType] = useState<PracticeType>('dependent');
   const [stepIndex, setStepIndex] = useState(0);
@@ -69,6 +72,18 @@ const CodingLab: React.FC<CodingLabProps> = ({ algorithm, onClose, isDarkMode })
     const xp = 3;
     setScore(s => s + xp);
     triggerXPFeedback(xp);
+    
+    // Update global points if user exists
+    if (user) {
+      const { user: updatedUser } = addPoints(
+        user, 
+        'coding_learn', 
+        xp, 
+        algorithm,
+        `Completed a learning step in ${algorithm}`
+      );
+      if (onUserUpdate) onUserUpdate(updatedUser);
+    }
   };
 
   const triggerXPFeedback = (amount: number) => {
@@ -114,13 +129,38 @@ const CodingLab: React.FC<CodingLabProps> = ({ algorithm, onClose, isDarkMode })
           }
           setScore(s => s + earned);
           triggerXPFeedback(earned);
+          
+          // Update global points
+          if (user) {
+            const { user: updatedUser } = addPoints(
+              user, 
+              'coding_practice', 
+              earned, 
+              algorithm,
+              `Completed ${practiceType} practice in ${algorithm}`
+            );
+            if (onUserUpdate) onUserUpdate(updatedUser);
+          }
         }
       } else if (mode === 'test') {
         const result = await drFox.submitTest(algorithm, userCode);
         setFeedback(result);
         if (result?.is_fully_correct) {
-          setScore(s => s + 50);
-          triggerXPFeedback(50);
+          const earned = 50;
+          setScore(s => s + earned);
+          triggerXPFeedback(earned);
+          
+          // Update global points
+          if (user) {
+            const { user: updatedUser } = addPoints(
+              user, 
+              'coding_test', 
+              earned, 
+              algorithm,
+              `Passed certification test for ${algorithm}`
+            );
+            if (onUserUpdate) onUserUpdate(updatedUser);
+          }
         }
       }
     } catch (err) {
