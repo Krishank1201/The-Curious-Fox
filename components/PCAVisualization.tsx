@@ -287,39 +287,44 @@ const PCAVisualization: React.FC<PCAVisualizationProps> = ({ data, isLoading, is
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                <div className="space-y-4">
                   <h4 className="text-[10px] font-black uppercase opacity-40 tracking-widest">Variance Retention (Scree Plot)</h4>
-                  <div className="h-64 bg-black/20 rounded-3xl border border-white/10 p-4">
-                    <ResponsiveContainer width="100%" height="100%">
-                       <BarChart data={data?.explained_variance.map((v, i) => ({ name: `PC${i+1}`, val: v * 100 }))}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#222" />
-                          <XAxis dataKey="name" stroke="#666" />
-                          <YAxis stroke="#666" />
-                          <Tooltip contentStyle={{ backgroundColor: '#111', border: '1px solid #333', borderRadius: '12px' }} />
-                          <Bar dataKey="val" fill="#FF7E06" radius={[4, 4, 0, 0]} />
-                       </BarChart>
-                    </ResponsiveContainer>
+                  <div className={`h-64 rounded-3xl p-4 border ${isDarkMode ? 'bg-black/20 border-white/10' : 'bg-slate-100/55 border-slate-200'}`}>
+                     <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={data?.explained_variance.map((v, i) => ({ name: `PC${i+1}`, val: v * 100 }))}>
+                           <CartesianGrid strokeDasharray="3 3" stroke={isDarkMode ? "#222" : "#e2e8f0"} />
+                           <XAxis dataKey="name" stroke={isDarkMode ? "#666" : "#64748b"} />
+                           <YAxis stroke={isDarkMode ? "#666" : "#64748b"} />
+                           <Tooltip contentStyle={{ 
+                             backgroundColor: isDarkMode ? '#111' : '#fff', 
+                             border: isDarkMode ? '1px solid #333' : '1px solid #cbd5e1', 
+                             borderRadius: '12px',
+                             color: isDarkMode ? '#fff' : '#1e293b'
+                           }} />
+                           <Bar dataKey="val" fill="#FF7E06" radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                     </ResponsiveContainer>
                   </div>
                </div>
 
-               <div className="p-8 rounded-[3rem] glass-card border border-orange-500/20 bg-orange-500/5 space-y-6">
+               <div className={`p-8 rounded-[3rem] glass-card border space-y-6 ${isDarkMode ? 'border-orange-500/20 bg-orange-500/5' : 'border-orange-500/20 bg-orange-50/20 text-slate-800'}`}>
                   <div className="flex items-center justify-between">
-                    <h3 className="text-2xl font-black">Audit Report</h3>
-                    <Icons.ShieldCheck className="text-orange-500" />
+                     <h3 className="text-2xl font-black">Audit Report</h3>
+                     <Icons.ShieldCheck className="text-orange-500" />
                   </div>
                   <ul className="space-y-4">
-                    <li className="flex gap-3 text-sm font-medium">
-                      <Icons.CheckCircle2 className="text-green-500 shrink-0" size={18} />
-                      <span>PC1 captures <strong>72%</strong> of total data variance.</span>
-                    </li>
-                    <li className="flex gap-3 text-sm font-medium">
-                      <Icons.CheckCircle2 className="text-green-500 shrink-0" size={18} />
-                      <span>Using 2 components retains <strong>93%</strong> of total info.</span>
-                    </li>
-                    <li className="flex gap-3 text-sm font-medium opacity-50 italic">
-                      <Icons.Info className="shrink-0" size={18} />
-                      <span>PCA is effective here due to high feature correlation.</span>
-                    </li>
+                     <li className="flex gap-3 text-sm font-medium">
+                       <Icons.CheckCircle2 className="text-green-500 shrink-0" size={18} />
+                       <span>PC1 captures <strong>72%</strong> of total data variance.</span>
+                     </li>
+                     <li className="flex gap-3 text-sm font-medium">
+                       <Icons.CheckCircle2 className="text-green-500 shrink-0" size={18} />
+                       <span>Using 2 components retains <strong>93%</strong> of total info.</span>
+                     </li>
+                     <li className="flex gap-3 text-sm font-medium opacity-50 italic">
+                       <Icons.Info className="shrink-0" size={18} />
+                       <span>PCA is effective here due to high feature correlation.</span>
+                     </li>
                   </ul>
-                  <button onClick={() => setPhase('space')} className="w-full py-4 rounded-2xl bg-white/5 border border-white/10 font-black hover:bg-orange-500 hover:text-white transition-all">Restart Explorer</button>
+                  <button onClick={() => setPhase('space')} className={`w-full py-4 rounded-2xl font-black transition-all border ${isDarkMode ? 'bg-white/5 border-white/10 hover:bg-orange-500 hover:text-white' : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-orange-500 hover:text-white'}`}>Restart Explorer</button>
                </div>
             </div>
           </motion.div>
@@ -330,21 +335,26 @@ const PCAVisualization: React.FC<PCAVisualizationProps> = ({ data, isLoading, is
   return (
     <div className="flex flex-col gap-8 h-full">
       {/* Gamified HUD */}
-      <div className="p-6 rounded-[3rem] glass-card border border-white/10 flex flex-col md:flex-row items-center justify-between gap-6">
+      <div className={`p-6 rounded-[3rem] glass-card flex flex-col md:flex-row items-center justify-between gap-6 ${isDarkMode ? 'border border-white/10' : 'border border-orange-500/10 bg-white/45'}`}>
          <div className="flex items-center gap-6 overflow-x-auto pb-4 md:pb-0 scrollbar-hide">
             {phases.map((p, i) => {
                const isActive = phase === p.id;
                const isDone = phases.findIndex(x => x.id === phase) > i;
+               const buttonBgClass = isActive 
+                 ? 'bg-orange-500 border-orange-500 text-white' 
+                 : isDone 
+                   ? (isDarkMode ? 'bg-white/10 border-orange-500 text-orange-500' : 'bg-orange-50 border-orange-500 text-orange-600')
+                   : (isDarkMode ? 'bg-white/5 border-white/10 text-white' : 'bg-slate-100 border-slate-200 text-slate-400');
                return (
                  <div key={p.id} className="flex items-center gap-4 shrink-0">
                     <button 
                       onClick={() => setPhase(p.id as Phase)}
                       className={`flex flex-col items-center gap-2 transition-all ${isActive ? 'scale-110' : 'opacity-40'}`}
                     >
-                       <div className={`w-12 h-12 rounded-xl flex items-center justify-center border-2 transition-all ${isActive ? 'bg-orange-500 border-orange-500 text-white' : isDone ? 'bg-white/10 border-orange-500 text-orange-500' : 'bg-white/5 border-white/10 text-white'}`}>
+                       <div className={`w-12 h-12 rounded-xl flex items-center justify-center border-2 transition-all ${buttonBgClass}`}>
                           {isDone ? <Icons.Check size={20}/> : <p.icon size={20} />}
                        </div>
-                       <span className="text-[8px] font-black uppercase tracking-widest">{p.label}</span>
+                       <span className={`text-[8px] font-black uppercase tracking-widest ${isDarkMode ? 'text-white' : 'text-slate-700'}`}>{p.label}</span>
                     </button>
                     {i < phases.length - 1 && <Icons.ChevronRight className="opacity-10" />}
                  </div>
@@ -352,7 +362,7 @@ const PCAVisualization: React.FC<PCAVisualizationProps> = ({ data, isLoading, is
             })}
          </div>
 
-         <div className="flex items-center gap-6 border-l border-white/10 pl-8">
+         <div className={`flex items-center gap-6 border-l pl-8 ${isDarkMode ? 'border-white/10' : 'border-orange-200'}`}>
             <div className="text-right">
                <div className="text-[8px] font-black uppercase opacity-40">Navigator XP</div>
                <div className="text-2xl font-black text-orange-500">{xp}</div>
@@ -365,34 +375,46 @@ const PCAVisualization: React.FC<PCAVisualizationProps> = ({ data, isLoading, is
 
       {/* Main Experience Area */}
       <div className="flex-grow grid lg:grid-cols-12 gap-8 min-h-[600px]">
-        {/* Three.js Visualizer */}
-        <div className="lg:col-span-8 relative rounded-[4rem] overflow-hidden border border-white/10 glass-card bg-black shadow-inner">
-           {isLoading ? (
-             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
-                <div className="w-12 h-12 border-4 border-orange-500/20 border-t-orange-500 rounded-full animate-spin"></div>
-                <p className="text-orange-500 font-black animate-pulse text-xs uppercase tracking-widest">Simulating Dimensions...</p>
-             </div>
-           ) : (
-             <>
-               <div className="absolute top-8 left-8 z-10 pointer-events-none flex flex-col gap-2">
-                 <div className="flex gap-2">
-                    <span className="px-3 py-1 bg-orange-500 text-white text-[9px] font-black uppercase rounded-full">3D SPACE</span>
-                    <span className="px-3 py-1 bg-white/10 text-white/40 text-[9px] font-bold rounded-full backdrop-blur-md">Rotate: Click+Drag | Zoom: Scroll</span>
+        {phase !== 'insight' ? (
+          <>
+            {/* Three.js Visualizer */}
+            <div className="lg:col-span-8 relative rounded-[4rem] overflow-hidden border border-white/10 glass-card bg-black shadow-inner">
+               {isLoading ? (
+                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
+                    <div className="w-12 h-12 border-4 border-orange-500/20 border-t-orange-500 rounded-full animate-spin"></div>
+                    <p className="text-orange-500 font-black animate-pulse text-xs uppercase tracking-widest">Simulating Dimensions...</p>
                  </div>
-               </div>
-               <div ref={mountRef} className="w-full h-full cursor-move" />
-             </>
-           )}
-        </div>
+               ) : (
+                 <>
+                   <div className="absolute top-8 left-8 z-10 pointer-events-none flex flex-col gap-2">
+                     <div className="flex gap-2">
+                        <span className="px-3 py-1 bg-orange-500 text-white text-[9px] font-black uppercase rounded-full">3D SPACE</span>
+                        <span className="px-3 py-1 bg-white/10 text-white/40 text-[9px] font-bold rounded-full backdrop-blur-md">Rotate: Click+Drag | Zoom: Scroll</span>
+                     </div>
+                   </div>
+                   <div ref={mountRef} className="w-full h-full cursor-move" />
+                 </>
+               )}
+            </div>
 
-        {/* Info & Navigation */}
-        <div className="lg:col-span-4 flex flex-col">
-           <div className="flex-grow">
-             <AnimatePresence mode="wait">
-               {renderPhaseContent()}
-             </AnimatePresence>
-           </div>
-        </div>
+            {/* Info & Navigation */}
+            <div className="lg:col-span-4 flex flex-col">
+               <div className="flex-grow">
+                 <AnimatePresence mode="wait">
+                   {renderPhaseContent()}
+                 </AnimatePresence>
+               </div>
+            </div>
+          </>
+        ) : (
+          <div className="lg:col-span-12 flex flex-col">
+             <div className="flex-grow">
+               <AnimatePresence mode="wait">
+                 {renderPhaseContent()}
+               </AnimatePresence>
+             </div>
+          </div>
+        )}
       </div>
 
       {/* Badge Unlock */}

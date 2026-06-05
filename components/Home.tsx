@@ -2,17 +2,19 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import { SUBJECTS, MASCOT_IMAGE } from '../constants';
+import { SUBJECTS, MASCOT_IMAGE, PRIZE_TIERS } from '../constants';
+import { User } from '../types';
 import * as Icons from 'lucide-react';
 
 interface HomeProps {
   isDarkMode: boolean;
+  user?: User;
 }
 
-const Home: React.FC<HomeProps> = ({ isDarkMode }) => {
+const Home: React.FC<HomeProps> = ({ isDarkMode, user: propUser }) => {
   const navigate = useNavigate();
   const savedUser = localStorage.getItem('curious_fox_user');
-  const user = savedUser ? JSON.parse(savedUser) : null;
+  const user = propUser || (savedUser ? JSON.parse(savedUser) : null);
   const hasAssessment = !!user?.assessmentResult;
 
   const container = {
@@ -97,8 +99,9 @@ const Home: React.FC<HomeProps> = ({ isDarkMode }) => {
              </button>
           </div>
           <div className="glass-card p-8 rounded-[2.5rem] flex flex-col justify-center items-center text-center">
-             <div className="text-3xl font-black text-orange-500">12</div>
-             <div className="text-[10px] uppercase font-black tracking-widest opacity-40">Assessed Points</div>
+             <div className="text-3xl font-black text-orange-500">{user?.totalPoints || 0}</div>
+             <div className="text-[10px] uppercase font-black tracking-widest opacity-40">Total Points</div>
+             <div className="text-xs font-bold text-orange-400 mt-2">{user?.currentPrizeTier || 'None'}</div>
           </div>
         </section>
       )}

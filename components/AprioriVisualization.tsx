@@ -5,18 +5,30 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls';
 import { motion, AnimatePresence } from 'framer-motion';
 import * as Icons from 'lucide-react';
 import { AprioriResult } from '../services/api';
+import { DatasetUploadPanel } from './DatasetUploadPanel';
 
 interface AprioriVisualizationProps {
   data: AprioriResult | null;
   isLoading: boolean;
   onParamsChange: (params: { support: number; confidence: number; dataset: string }) => void;
   currentParams: { support: number; confidence: number; dataset: string };
+  customData?: string[][] | null;
+  setCustomData?: (data: string[][] | null) => void;
+  isDarkMode?: boolean;
 }
 
 type Phase = 'setup' | 'threshold' | 'discovery' | 'dashboard' | 'network';
 type DiscoveryStep = 'frequent' | 'pairs' | 'rules';
 
-const AprioriVisualization: React.FC<AprioriVisualizationProps> = ({ data, isLoading, onParamsChange, currentParams }) => {
+const AprioriVisualization: React.FC<AprioriVisualizationProps> = ({ 
+  data, 
+  isLoading, 
+  onParamsChange, 
+  currentParams,
+  customData,
+  setCustomData,
+  isDarkMode
+}) => {
   const [phase, setPhase] = useState<Phase>('setup');
   const [discoveryStep, setDiscoveryStep] = useState<DiscoveryStep>('frequent');
   const [xp, setXP] = useState(0);
@@ -155,11 +167,12 @@ const AprioriVisualization: React.FC<AprioriVisualizationProps> = ({ data, isLoa
               <h2 className="text-4xl font-black mb-4">Phase 1: Evidence Selection</h2>
               <p className="opacity-60 text-lg">Dr. Fox: "Every investigation starts with data. Choose your transactional landscape to begin the hunt for patterns."</p>
             </div>
-            <div className="grid md:grid-cols-3 gap-6">
+            <div className="grid md:grid-cols-4 gap-4">
               {[
                 { id: 'grocery', name: 'Retail Grocery', icon: Icons.ShoppingCart, desc: 'Everyday transactions. Bread, Milk, and the classic beer/diaper myth.' },
                 { id: 'ecommerce', name: 'E-Commerce Tech', icon: Icons.Monitor, desc: 'Laptops, keyboards, and high-tech peripheral bundles.' },
-                { id: 'bookstore', name: 'Academic Bookstore', icon: Icons.BookOpen, desc: 'Textbooks, stationery, and research journals.' }
+                { id: 'bookstore', name: 'Academic Bookstore', icon: Icons.BookOpen, desc: 'Textbooks, stationery, and research journals.' },
+                { id: 'custom', name: 'Custom Dataset', icon: Icons.UploadCloud, desc: 'Upload your own transaction lists (CSV/TXT) to mine associations.' }
               ].map(dataset => (
                 <button
                   key={dataset.id}
@@ -178,8 +191,27 @@ const AprioriVisualization: React.FC<AprioriVisualizationProps> = ({ data, isLoa
                 </button>
               ))}
             </div>
+
+            {currentParams.dataset === 'custom' && setCustomData && (
+              <div className="mt-8 max-w-2xl mx-auto w-full">
+                <DatasetUploadPanel
+                  topicId="apriori"
+                  onDataLoaded={(data) => {
+                    setCustomData(data);
+                    // trigger running the lab
+                    onParamsChange({ ...currentParams, dataset: 'custom' });
+                  }}
+                  isDarkMode={isDarkMode || false}
+                />
+              </div>
+            )}
+
             <div className="flex justify-center">
-              <button onClick={() => setPhase('threshold')} className="px-16 py-5 bg-orange-500 text-white rounded-[2rem] font-black shadow-2xl hover:bg-orange-600 transition-all flex items-center gap-3">
+              <button 
+                onClick={() => setPhase('threshold')} 
+                disabled={currentParams.dataset === 'custom' && !customData}
+                className="px-16 py-5 bg-orange-500 text-white rounded-[2rem] font-black shadow-2xl hover:bg-orange-600 transition-all flex items-center gap-3 disabled:opacity-50"
+              >
                 Enter Control Desk <Icons.ArrowRight />
               </button>
             </div>
@@ -387,7 +419,7 @@ const AprioriVisualization: React.FC<AprioriVisualizationProps> = ({ data, isLoa
                   <div className="space-y-6">
                     <div className="p-6 rounded-3xl bg-black/40 border border-white/5">
                       <h4 className="font-black text-xs uppercase opacity-40 mb-2">Item Placement Strategy</h4>
-                      <p className="text-sm leading-relaxed opacity-80">Based on rules with lift > 1.2, we recommend placing <strong>{data?.vizdata.rules[0]?.antecedent}</strong> near <strong>{data?.vizdata.rules[0]?.consequent}</strong> to maximize cross-sell potential.</p>
+                      <p className="text-sm leading-relaxed opacity-80">Based on rules with lift &gt; 1.2, we recommend placing <strong>{data?.vizdata.rules[0]?.antecedent}</strong> near <strong>{data?.vizdata.rules[0]?.consequent}</strong> to maximize cross-sell potential.</p>
                     </div>
                     <div className="p-6 rounded-3xl bg-black/40 border border-white/5">
                       <h4 className="font-black text-xs uppercase opacity-40 mb-2">Rule Density Audit</h4>

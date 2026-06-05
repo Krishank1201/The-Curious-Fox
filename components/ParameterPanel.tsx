@@ -21,6 +21,7 @@ const ParameterPanel: React.FC<ParameterPanelProps> = ({ params, setParams, onRu
         >
           <option value="blobs">Clustered Blobs</option>
           <option value="random">Pure Random</option>
+          <option value="custom">Custom Dataset (CSV/JSON)</option>
         </select>
       </div>
 

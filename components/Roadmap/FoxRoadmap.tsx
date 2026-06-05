@@ -3,28 +3,83 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import * as Icons from 'lucide-react';
 import { Roadmap, RoadmapModule, updateRoadmapProgress } from '../../services/roadmapEngine';
-import { AssessmentResult } from '../../types';
+import { AssessmentResult, User } from '../../types';
+import { addPoints } from '../../services/pointsManager';
+import { getRoadmapQuestion } from '../../services/quizEngine';
 
 interface FoxRoadmapProps {
   initialRoadmap: Roadmap;
+  topicId: string;
   onClose: () => void;
   isDarkMode: boolean;
+  user?: User;
+  onUserUpdate?: (user: User) => void;
+  onRoadmapUpdate?: (roadmap: Roadmap) => void;
 }
 
-const FoxRoadmap: React.FC<FoxRoadmapProps> = ({ initialRoadmap, onClose, isDarkMode }) => {
+const FoxRoadmap: React.FC<FoxRoadmapProps> = ({
+  initialRoadmap,
+  topicId,
+  onClose,
+  isDarkMode,
+  user,
+  onUserUpdate,
+  onRoadmapUpdate
+}) => {
   const [roadmap, setRoadmap] = useState<Roadmap>(initialRoadmap);
   const [activeModule, setActiveModule] = useState<RoadmapModule | null>(null);
   const [showCelebration, setShowCelebration] = useState(false);
   const [completedCount, setCompletedCount] = useState(0);
+
+  // Mini-Quiz States
+  const [showMiniQuiz, setShowMiniQuiz] = useState(false);
+  const [currentQuestion, setCurrentQuestion] = useState<any>(null);
+  const [selectedOpt, setSelectedOpt] = useState<string | null>(null);
+  const [quizSubmitted, setQuizSubmitted] = useState(false);
+  const [quizCorrect, setQuizCorrect] = useState(false);
+  const [quizStep, setQuizStep] = useState(1);
+  const [askedQuestionIds, setAskedQuestionIds] = useState<string[]>([]);
+  const [questionTrigger, setQuestionTrigger] = useState(0);
 
   useEffect(() => {
     const count = roadmap.modules.filter(m => m.status === 'COMPLETED').length;
     setCompletedCount(count);
   }, [roadmap]);
 
+  useEffect(() => {
+    if (activeModule && activeModule.status !== 'COMPLETED' && showMiniQuiz) {
+      const difficulty = (quizStep <= 2) ? 'Easy' : (quizStep <= 4) ? 'Medium' : 'Difficult';
+      const q = getRoadmapQuestion(topicId, difficulty, askedQuestionIds);
+      if (q) {
+        setCurrentQuestion(q);
+        setAskedQuestionIds(prev => [...prev, q.id]);
+      }
+    } else {
+      setCurrentQuestion(null);
+    }
+  }, [activeModule, topicId, showMiniQuiz, quizStep, questionTrigger]);
+
   const handleComplete = (id: string) => {
     const updated = updateRoadmapProgress(roadmap, id);
     setRoadmap(updated);
+    
+    // Add points to user account
+    if (user && onUserUpdate) {
+      const { user: updatedUser } = addPoints(
+        user,
+        'coding_learn',
+        10,
+        topicId,
+        `Completed roadmap module: ${activeModule?.title}`
+      );
+      onUserUpdate(updatedUser);
+    }
+
+    // Propagate roadmap progress to parent
+    if (onRoadmapUpdate) {
+      onRoadmapUpdate(updated);
+    }
+
     setActiveModule(null);
     setShowCelebration(true);
     setTimeout(() => setShowCelebration(false), 3000);
@@ -90,28 +145,195 @@ const FoxRoadmap: React.FC<FoxRoadmapProps> = ({ initialRoadmap, onClose, isDark
 
           {activeModule ? (
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="p-8 rounded-[3rem] glass-card border border-white/10 space-y-6">
-               <div className="flex items-center justify-between">
-                 <span className={`px-3 py-1 rounded-full text-[10px] font-black border ${activeModule.status === 'COMPLETED' ? 'bg-green-500/10 text-green-500 border-green-500/20' : 'bg-orange-500/10 text-orange-500 border-orange-500/20'}`}>
-                   {activeModule.bloom_level} OBJECTIVE
-                 </span>
-                 <Icons.Info size={16} className="opacity-20" />
-               </div>
-               <h2 className="text-2xl font-black">{activeModule.title}</h2>
-               <p className="text-sm opacity-60 leading-relaxed">{activeModule.description}</p>
-               <div className="space-y-3">
-                  <h4 className="text-[10px] font-black uppercase opacity-40">Included Content</h4>
-                  <div className="flex flex-wrap gap-2">
-                    {activeModule.content_types.map(t => (
-                      <span key={t} className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold">{t}</span>
-                    ))}
+              {!showMiniQuiz ? (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span className={`px-3 py-1 rounded-full text-[10px] font-black border ${activeModule.status === 'COMPLETED' ? 'bg-green-500/10 text-green-500 border-green-500/20' : 'bg-orange-500/10 text-orange-500 border-orange-500/20'}`}>
+                      {activeModule.bloom_level} OBJECTIVE
+                    </span>
+                    <Icons.Info size={16} className="opacity-20" />
                   </div>
-               </div>
-               <button 
-                 onClick={() => handleComplete(activeModule.id)}
-                 className="w-full py-4 bg-orange-500 text-white rounded-2xl font-black shadow-xl hover:bg-orange-600 active:scale-95 transition-all flex items-center justify-center gap-3"
-               >
-                 <Icons.Zap /> Complete Module
-               </button>
+                  <h2 className="text-2xl font-black">{activeModule.title}</h2>
+                  <p className="text-sm opacity-60 leading-relaxed">{activeModule.description}</p>
+                  <div className="space-y-3">
+                    <h4 className="text-[10px] font-black uppercase opacity-40">Included Content</h4>
+                    <div className="flex flex-wrap gap-2">
+                      {activeModule.content_types.map(t => (
+                        <span key={t} className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[10px] font-bold">{t}</span>
+                      ))}
+                    </div>
+                  </div>
+                  {activeModule.status !== 'COMPLETED' ? (
+                    <button 
+                      onClick={() => {
+                        setShowMiniQuiz(true);
+                        setSelectedOpt(null);
+                        setQuizSubmitted(false);
+                        setQuizCorrect(false);
+                        setQuizStep(1);
+                        setAskedQuestionIds([]);
+                        setQuestionTrigger(0);
+                      }}
+                      className="w-full py-4 bg-orange-500 text-white rounded-2xl font-black shadow-xl hover:bg-orange-600 active:scale-95 transition-all flex items-center justify-center gap-3"
+                    >
+                      <Icons.Zap /> Complete Module
+                    </button>
+                  ) : (
+                    <div className="p-4 rounded-2xl bg-green-500/10 border border-green-500/20 text-green-500 text-center font-bold text-sm flex items-center justify-center gap-2">
+                      <Icons.CheckCircle size={18} /> Completed & Mastery Claimed!
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="space-y-4">
+                  <button 
+                    onClick={() => {
+                      setShowMiniQuiz(false);
+                      setSelectedOpt(null);
+                      setQuizSubmitted(false);
+                      setQuizCorrect(false);
+                      setQuizStep(1);
+                      setAskedQuestionIds([]);
+                      setQuestionTrigger(0);
+                    }}
+                    className="text-orange-500 text-xs font-black uppercase tracking-wider flex items-center gap-1.5 mb-2 hover:opacity-80 transition-all"
+                  >
+                    <Icons.ArrowLeft size={14} /> Back to info
+                  </button>
+
+                  <div className="flex items-center gap-3 mb-2">
+                    <div className="w-8 h-8 rounded-xl bg-orange-500 flex items-center justify-center text-white"><Icons.Bot size={16} /></div>
+                    <h3 className="font-black text-xs uppercase tracking-widest text-orange-500">Dr. Fox's Challenge</h3>
+                  </div>
+
+                  {/* Step Progress Bar */}
+                  <div className="space-y-2 py-2 border-b border-white/5 mb-4">
+                    <div className="flex items-center justify-between text-xs font-bold text-white/60">
+                      <span>Step {quizStep} of 6</span>
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] uppercase font-black tracking-wider ${
+                        quizStep <= 2 ? 'bg-green-500/20 text-green-400 border border-green-500/30' :
+                        quizStep <= 4 ? 'bg-yellow-500/20 text-yellow-400 border border-yellow-500/30' :
+                        'bg-red-500/20 text-red-400 border border-red-500/30'
+                      }`}>
+                        {quizStep <= 2 ? 'Easy' : quizStep <= 4 ? 'Medium' : 'Difficult'}
+                      </span>
+                    </div>
+                    <div className="flex gap-1.5">
+                      {[1, 2, 3, 4, 5, 6].map((step) => {
+                        let barBg = "bg-white/10";
+                        if (step < quizStep) {
+                          barBg = "bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.3)]";
+                        } else if (step === quizStep) {
+                          barBg = "bg-orange-500 animate-pulse shadow-[0_0_10px_rgba(249,115,22,0.5)]";
+                        }
+                        return (
+                          <div key={step} className={`h-1.5 flex-grow rounded-full transition-colors duration-300 ${barBg}`} />
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <h3 className="text-lg font-black leading-snug">{currentQuestion?.question_text || 'Loading challenge...'}</h3>
+
+                  <div className="space-y-2.5 mt-4">
+                    {currentQuestion?.options.map((opt: string, i: number) => {
+                      const isSelected = selectedOpt === opt;
+                      const isCorrectAnswer = opt === currentQuestion.correct_answer;
+                      let btnClass = "w-full p-4 rounded-2xl border text-left text-sm font-bold transition-all flex items-center justify-between ";
+                      
+                      if (!quizSubmitted) {
+                        btnClass += isSelected 
+                          ? "bg-orange-500/10 border-orange-500 text-orange-500"
+                          : "bg-white/5 border-white/5 hover:border-orange-500/30 hover:bg-orange-500/5 text-white/85";
+                      } else {
+                        if (isCorrectAnswer) {
+                          btnClass += "bg-emerald-500/10 border-emerald-500 text-emerald-400";
+                        } else if (isSelected && !isCorrectAnswer) {
+                          btnClass += "bg-rose-500/10 border-rose-500 text-rose-400";
+                        } else {
+                          btnClass += "bg-white/5 border-white/5 opacity-30 grayscale text-white/50";
+                        }
+                      }
+
+                      return (
+                        <button
+                          key={i}
+                          disabled={quizSubmitted}
+                          onClick={() => setSelectedOpt(opt)}
+                          className={btnClass}
+                        >
+                          <div className="flex items-center gap-3">
+                            <span className={`w-6 h-6 rounded-md flex items-center justify-center text-[10px] font-black border transition-colors ${
+                              isSelected ? 'bg-orange-500 text-white border-orange-500' : 'bg-white/5 border-white/10 text-white/50'
+                            }`}>
+                              {String.fromCharCode(65 + i)}
+                            </span>
+                            <span>{opt}</span>
+                          </div>
+                          {quizSubmitted && isCorrectAnswer && <Icons.CheckCircle2 size={16} />}
+                          {quizSubmitted && isSelected && !isCorrectAnswer && <Icons.XCircle size={16} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {quizSubmitted ? (
+                    <div className="space-y-4 pt-4 border-t border-white/10">
+                      <div className="p-4 rounded-2xl bg-orange-500/5 border border-orange-500/10 text-xs opacity-80 leading-relaxed italic">
+                        <strong>Dr. Fox:</strong> "{currentQuestion?.explanation}"
+                      </div>
+                      {quizCorrect ? (
+                        quizStep < 6 ? (
+                          <button 
+                            onClick={() => {
+                              setQuizStep(prev => prev + 1);
+                              setSelectedOpt(null);
+                              setQuizSubmitted(false);
+                              setQuizCorrect(false);
+                            }}
+                            className="w-full py-4 bg-orange-500 text-white rounded-2xl font-black shadow-xl hover:bg-orange-600 active:scale-95 transition-all flex items-center justify-center gap-2"
+                          >
+                            <Icons.ArrowRight size={18} /> Next Challenge
+                          </button>
+                        ) : (
+                          <button 
+                            onClick={() => handleComplete(activeModule.id)}
+                            className="w-full py-4 bg-orange-500 text-white rounded-2xl font-black shadow-xl hover:bg-orange-600 active:scale-95 transition-all flex items-center justify-center gap-2"
+                          >
+                            <Icons.Trophy size={18} /> Claim Pts & Unlock Next
+                          </button>
+                        )
+                      ) : (
+                        <button 
+                          onClick={() => {
+                            setQuestionTrigger(prev => prev + 1);
+                            setSelectedOpt(null);
+                            setQuizSubmitted(false);
+                            setQuizCorrect(false);
+                          }}
+                          className="w-full py-4 bg-white/5 border border-white/10 rounded-2xl font-black hover:bg-white/10 transition-all flex items-center justify-center gap-2"
+                        >
+                          <Icons.RotateCcw size={16} /> Try Another Question
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <button
+                      disabled={!selectedOpt}
+                      onClick={() => {
+                        if (selectedOpt) {
+                          setQuizSubmitted(true);
+                          const correct = selectedOpt === currentQuestion.correct_answer;
+                          setQuizCorrect(correct);
+                        }
+                      }}
+                      className="w-full py-4 bg-orange-500 text-white rounded-2xl font-black shadow-xl hover:bg-orange-600 disabled:opacity-40 disabled:pointer-events-none active:scale-95 transition-all mt-4"
+                    >
+                      Submit Answer
+                    </button>
+                  )}
+                </div>
+              )}
             </motion.div>
           ) : (
             <div className="flex-grow flex flex-col items-center justify-center opacity-20 text-center p-10">
@@ -143,7 +365,18 @@ const FoxRoadmap: React.FC<FoxRoadmapProps> = ({ initialRoadmap, onClose, isDark
                   <motion.button
                     whileHover={!isLocked ? { scale: 1.1, y: -5 } : {}}
                     whileTap={!isLocked ? { scale: 0.95 } : {}}
-                    onClick={() => !isLocked && setActiveModule(m)}
+                    onClick={() => {
+                      if (!isLocked) {
+                        setActiveModule(m);
+                        setShowMiniQuiz(false);
+                        setSelectedOpt(null);
+                        setQuizSubmitted(false);
+                        setQuizCorrect(false);
+                        setQuizStep(1);
+                        setAskedQuestionIds([]);
+                        setQuestionTrigger(0);
+                      }
+                    }}
                     className={`relative w-24 h-24 rounded-[2rem] flex items-center justify-center border-4 transition-all duration-500 ${
                       isCompleted ? 'bg-orange-500 border-orange-500 shadow-[0_0_30px_rgba(255,126,6,0.6)] text-white' :
                       isReady ? 'bg-black border-orange-500 shadow-[0_0_20px_rgba(255,126,6,0.3)] text-orange-500 animate-pulse' :

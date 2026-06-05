@@ -147,7 +147,7 @@ const TopicChatbot: React.FC<TopicChatbotProps> = ({ topicName, isDarkMode }) =>
               </button>
             </div>
 
-            <div className="flex-grow overflow-y-auto p-6 space-y-6 custom-scrollbar bg-black/20">
+            <div className={`flex-grow overflow-y-auto p-6 space-y-6 custom-scrollbar ${isDarkMode ? 'bg-black/20' : 'bg-orange-50/10'}`}>
               {messages.map((msg, i) => (
                 <motion.div
                   key={i}
@@ -191,7 +191,7 @@ const TopicChatbot: React.FC<TopicChatbotProps> = ({ topicName, isDarkMode }) =>
               <div ref={messagesEndRef} />
             </div>
 
-            <div className="p-4 border-t border-white/10 bg-black/40">
+            <div className={`p-4 border-t shrink-0 ${isDarkMode ? 'border-white/10 bg-black/40' : 'border-orange-100 bg-orange-50/30'}`}>
               <div className="relative flex items-center gap-2">
                 <input
                   type="text"

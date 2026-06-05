@@ -2,7 +2,7 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { User } from '../types';
-import { LogOut, Sun, Moon, GraduationCap, Box } from 'lucide-react';
+import { LogOut, Sun, Moon, GraduationCap, Box, Award } from 'lucide-react';
 
 interface NavbarProps {
   user: User | null;
@@ -39,7 +39,21 @@ const Navbar: React.FC<NavbarProps> = ({ user, onLogout, isDarkMode, toggleTheme
           </button>
 
           {user && (
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3">
+              {/* Explicit rewards entry point */}
+              <button
+                onClick={() => navigate('/rewards')}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all ${
+                  isDarkMode 
+                    ? 'bg-orange-500/10 hover:bg-orange-500/20 text-orange-500' 
+                    : 'bg-orange-100 hover:bg-orange-200 text-orange-600'
+                }`}
+              >
+                <Award className="w-4 h-4" />
+                <span className="text-sm font-bold">Rewards</span>
+                <span className="text-xs opacity-80">{user.totalPoints || 0} pts</span>
+              </button>
+
               <div className="hidden md:flex flex-col items-end">
                 <span className="text-sm font-medium">{user.firstName} {user.lastName}</span>
                 <span className="text-[10px] opacity-50 uppercase tracking-widest">{user.usn}</span>

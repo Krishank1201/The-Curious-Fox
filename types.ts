@@ -6,7 +6,23 @@ export interface User {
   email: string;
   isLoggedIn: boolean;
   assessmentResult?: AssessmentResult;
+  totalPoints: number;
+  pointsByTopic: Record<string, number>;
+  pointHistory: PointEntry[];
+  currentPrizeTier: PrizeTier;
+  lastUpdated: number;
 }
+
+export interface PointEntry {
+  id: string;
+  activity: 'coding_learn' | 'coding_practice' | 'coding_test' | 'quiz' | 'topic_mastery' | 'material_download' | 'sandbox';
+  points: number;
+  topicId?: string;
+  timestamp: number;
+  description: string;
+}
+
+export type PrizeTier = 'None' | 'Bronze' | 'Silver' | 'Gold' | 'Platinum' | 'Diamond';
 
 export type Dimension = 'processing' | 'perception' | 'input' | 'understanding';
 
@@ -32,6 +48,7 @@ export interface AdaptiveQuizQuestion {
   explanation: string;
   bloom_level: BloomLevel;
   learning_style_tags: string[]; // e.g. ["Visual", "Sequential"]
+  difficulty?: 'Easy' | 'Medium' | 'Difficult';
 }
 
 export interface AdaptiveQuiz {
@@ -104,13 +121,13 @@ export interface Topic {
 
 export interface QuestionBank {
   mcqs: QuizQuestion[];
-  fillBlanks: Array<{ id: string; question: string; answer: string }>;
-  matchFollowing: Array<{ id: string; term: string; definition: string }>;
-  trueFalse: Array<{ id: string; question: string; answer: boolean; explanation: string }>;
-  shortAnswers: Array<{ id: string; question: string; answer: string }>;
-  longAnswers: Array<{ id: string; question: string; answer: string }>;
-  numerical: Array<{ id: string; question: string; solution: string }>;
-  scenarios: Array<{ id: string; title: string; context: string; tasks: string[]; solution: string }>;
+  fillBlanks: Array<{ id: string; question: string; answer: string; difficulty?: 'Easy' | 'Medium' | 'Difficult' }>;
+  matchFollowing: Array<{ id: string; term: string; definition: string; answer: string; difficulty?: 'Easy' | 'Medium' | 'Difficult' }>;
+  trueFalse: Array<{ id: string; question: string; answer: boolean; explanation: string; difficulty?: 'Easy' | 'Medium' | 'Difficult' }>;
+  shortAnswers: Array<{ id: string; question: string; answer: string; difficulty?: 'Easy' | 'Medium' | 'Difficult' }>;
+  longAnswers: Array<{ id: string; question: string; answer: string; difficulty?: 'Easy' | 'Medium' | 'Difficult' }>;
+  numerical: Array<{ id: string; question: string; solution: string; difficulty?: 'Easy' | 'Medium' | 'Difficult' }>;
+  scenarios: Array<{ id: string; title: string; context: string; tasks: string[]; solution: string; difficulty?: 'Easy' | 'Medium' | 'Difficult' }>;
 }
 
 export interface StudyMaterial {
@@ -127,6 +144,7 @@ export interface QuizQuestion {
   options: string[];
   correctAnswer: number;
   solution: string;
+  difficulty?: 'Easy' | 'Medium' | 'Difficult';
 }
 
 // Coding Lab Interfaces
