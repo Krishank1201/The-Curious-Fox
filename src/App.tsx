@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { HashRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { User, AssessmentResult } from './types';
@@ -11,6 +10,7 @@ import TopicDetail from './components/TopicDetail';
 import QuizPlatform from './components/QuizPlatform';
 import RewardsPage from './components/RewardsPage';
 import AssessmentFlow from './components/Assessment/AssessmentFlow';
+import ChatPage from './pages/ChatPage';
 import { AnimatePresence } from 'framer-motion';
 import { initializeUserPoints, getStoredUser } from './services/pointsManager';
 
@@ -101,6 +101,11 @@ const App: React.FC = () => {
               <Route 
                 path="/rewards" 
                 element={user ? <RewardsPage user={user} isDarkMode={isDarkMode} /> : <Navigate to="/auth" />} 
+              />
+
+              <Route 
+                path="/chat" 
+                element={user ? <ChatPage isDarkMode={isDarkMode} /> : <Navigate to="/auth" />} 
               />
             </Routes>
           </AnimatePresence>

@@ -1,8 +1,7 @@
-
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { User } from '../types';
-import { LogOut, Sun, Moon, GraduationCap, Box, Award } from 'lucide-react';
+import { LogOut, Sun, Moon, GraduationCap, Box, Award, MessageCircle } from 'lucide-react';
 
 interface NavbarProps {
   user: User | null;
@@ -29,6 +28,7 @@ const Navbar: React.FC<NavbarProps> = ({ user, onLogout, isDarkMode, toggleTheme
         </Link>
 
         <div className="flex items-center gap-4">
+          {/* Theme Toggle */}
           <button 
             onClick={toggleTheme}
             className={`p-2 rounded-full transition-colors ${
@@ -38,9 +38,19 @@ const Navbar: React.FC<NavbarProps> = ({ user, onLogout, isDarkMode, toggleTheme
             {isDarkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
           </button>
 
+          {/* Chat Button */}
+          <button
+            onClick={() => navigate('/chat')}
+            className={`p-2 rounded-full transition-colors ${
+              isDarkMode ? 'hover:bg-white/10' : 'hover:bg-orange-100'
+            }`}
+          >
+            <MessageCircle className="w-5 h-5" />
+          </button>
+
           {user && (
             <div className="flex items-center gap-3">
-              {/* Explicit rewards entry point */}
+              {/* Rewards Button */}
               <button
                 onClick={() => navigate('/rewards')}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all ${
@@ -54,10 +64,13 @@ const Navbar: React.FC<NavbarProps> = ({ user, onLogout, isDarkMode, toggleTheme
                 <span className="text-xs opacity-80">{user.totalPoints || 0} pts</span>
               </button>
 
+              {/* User Info */}
               <div className="hidden md:flex flex-col items-end">
                 <span className="text-sm font-medium">{user.firstName} {user.lastName}</span>
                 <span className="text-[10px] opacity-50 uppercase tracking-widest">{user.usn}</span>
               </div>
+
+              {/* Logout Button */}
               <button 
                 onClick={() => {
                   onLogout();
