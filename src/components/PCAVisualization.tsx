@@ -162,7 +162,10 @@ const PCAVisualization: React.FC<PCAVisualizationProps> = ({ data, isLoading, is
       frame = requestAnimationFrame(animate);
       controls.update();
       if (ellipsoid) {
-        ellipsoid.material.opacity = 0.1 + Math.sin(Date.now() * 0.002) * 0.05;
+        const mat = ellipsoid.material;
+        if (mat && !Array.isArray(mat)) {
+          (mat as THREE.MeshBasicMaterial).opacity = 0.1 + Math.sin(Date.now() * 0.002) * 0.05;
+        }
       }
       renderer.render(scene, camera);
     };
