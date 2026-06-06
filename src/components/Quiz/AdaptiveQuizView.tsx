@@ -17,9 +17,11 @@ interface ImageAnalysisResult {
   faceDetected: boolean;
   eyeContact: boolean;
   phoneDetected: boolean;
+  headphonesDetected: boolean;
   skinRatio: number;
   phoneConfidence: number;
   asymmetry: number;
+  edgeRatio: number;
 }
 
 const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, onClose, isDarkMode }) => {
@@ -40,6 +42,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
     "Proctor Core: Awaiting biometric feed..."
   ]);
   const [isDisqualified, setIsDisqualified] = useState(false);
+  const [warningCountdown, setWarningCountdown] = useState<number>(25);
 
   // Calibration states
   const [isCameraActivated, setIsCameraActivated] = useState(false);
@@ -48,8 +51,13 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
   const [calibrationError, setCalibrationError] = useState<string | null>(null);
   const [isCalibrated, setIsCalibrated] = useState(false);
 
+  // Adaptive background edge baseline (to filter false-positive phone detections)
+  const [baselineEdges, setBaselineEdges] = useState<number>(0.04);
+
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const audioAnalyserRef = useRef<AnalyserNode | null>(null);
 
   const currentQ = quiz.questions[currentIdx];
 
@@ -71,25 +79,67 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
     }
   };
 
-  // Web camera initialization
+  // Web camera & microphone initialization
   const startCamera = async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: 640, height: 480 },
+        audio: true
+      });
       setCameraStream(stream);
+      setupAudioAnalyzer(stream);
       const timestamp = new Date().toLocaleTimeString();
       setProctorLogs(prev => [
         `[${timestamp}] Biometric stream linked.`,
-        `[${timestamp}] Environment Scan: SECURE (1 Candidate).`,
+        `[${timestamp}] Acoustic proctoring activated.`,
         ...prev
       ]);
       return true;
     } catch (err) {
-      alert("Proctor Warning: Web camera access is required to take this exam. Please enable camera permissions in your browser.");
+      alert("Proctor Warning: Web camera and microphone access are required to take this exam. Please enable permissions in your browser.");
       return false;
     }
   };
 
-  // Fullscreen helper - must run synchronously on gesture event
+  // Web Audio decibel tracker
+  const setupAudioAnalyzer = (stream: MediaStream) => {
+    try {
+      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+      const audioContext = new AudioContextClass();
+      const source = audioContext.createMediaStreamSource(stream);
+      const analyser = audioContext.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+
+      audioContextRef.current = audioContext;
+      audioAnalyserRef.current = analyser;
+    } catch (e) {
+      console.error("Failed to initialize audio proctoring:", e);
+    }
+  };
+
+  const checkAudioLevel = (): { ok: boolean; volume: number } => {
+    const analyser = audioAnalyserRef.current;
+    if (!analyser) return { ok: true, volume: 0 };
+
+    const dataArray = new Uint8Array(analyser.frequencyBinCount);
+    analyser.getByteFrequencyData(dataArray);
+
+    let sum = 0;
+    for (let i = 0; i < dataArray.length; i++) {
+      sum += dataArray[i] * dataArray[i];
+    }
+    const rms = Math.sqrt(sum / dataArray.length);
+    const volume = Math.round((rms / 255) * 100);
+
+    // Limit warning threshold to > 45 (conversational level speaking in quiet room)
+    if (volume > 45) {
+      return { ok: false, volume };
+    }
+    return { ok: true, volume };
+  };
+
+  // Fullscreen helper - must run synchronously in gesture event
   const enterFullscreen = () => {
     try {
       const el = containerRef.current;
@@ -112,6 +162,11 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
     if (cameraStream) {
       cameraStream.getTracks().forEach(track => track.stop());
     }
+    if (audioContextRef.current) {
+      audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+    }
+    audioAnalyserRef.current = null;
     if (document.fullscreenElement && document.exitFullscreen) {
       document.exitFullscreen().catch(() => {});
     }
@@ -134,8 +189,8 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
     }
   }, [cameraStream, isCameraActivated, isSetupCompleted]);
 
-  // Image processing: Check if camera is covered (too dark), static, empty, or has phone/eye gaze deviations
-  const checkPresenceAndDetail = (videoEl: HTMLVideoElement): ImageAnalysisResult => {
+  // Image processing: Check if camera is covered (too dark), static, empty, or has phone/earpods/eye gaze deviations
+  const checkPresenceAndDetail = (videoEl: HTMLVideoElement, baseline: number = 0.05): ImageAnalysisResult => {
     try {
       const canvas = document.createElement('canvas');
       canvas.width = 120;
@@ -147,9 +202,11 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
           faceDetected: true,
           eyeContact: true,
           phoneDetected: false,
+          headphonesDetected: false,
           skinRatio: 0.2,
           phoneConfidence: 0,
-          asymmetry: 0
+          asymmetry: 0,
+          edgeRatio: 0.04
         };
       }
 
@@ -181,9 +238,11 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
           faceDetected: false,
           eyeContact: false,
           phoneDetected: false,
+          headphonesDetected: false,
           skinRatio: 0,
           phoneConfidence: 0,
-          asymmetry: 0
+          asymmetry: 0,
+          edgeRatio: 0
         };
       }
       // Completely flat image check (covered or pointing to flat sheet)
@@ -194,9 +253,11 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
           faceDetected: false,
           eyeContact: false,
           phoneDetected: false,
+          headphonesDetected: false,
           skinRatio: 0,
           phoneConfidence: 0,
-          asymmetry: 0
+          asymmetry: 0,
+          edgeRatio: 0
         };
       }
 
@@ -258,9 +319,11 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
           faceDetected: false,
           eyeContact: false,
           phoneDetected: false,
+          headphonesDetected: false,
           skinRatio,
           phoneConfidence: 0,
-          asymmetry: 0
+          asymmetry: 0,
+          edgeRatio: 0.04
         };
       }
 
@@ -290,7 +353,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
       const faceOffCenter = Math.abs(faceCenterX - width / 2) > width * 0.22;
       const eyeContact = !headTurned && !faceOffCenter;
 
-      // 4. Phone Detection (Edge density / Rectangular shapes in bottom/side peripheral zones)
+      // 4. Dynamic Phone Detection (Excluding face bounding box)
       let edgeCount = 0;
       let phoneZonePixels = 0;
 
@@ -299,12 +362,12 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
           // Skip if inside face bounding box
           if (x >= minX && x <= maxX && y >= minY && y <= maxY) continue;
 
-          // Scan middle-lower third and sides
+          // Scan middle-lower third and sides where device would be held
           if (y > height * 0.4 || x < width * 0.35 || x > width * 0.65) {
             phoneZonePixels++;
 
             const idx = (y * width + x) * 4;
-            // Simple Sobel gradient approximation
+            // Increased Sobel threshold (36 instead of 22) to filter background noise/textures
             const gx = 
               (data[((y-1)*width + (x+1))*4] + 2*data[(y*width + (x+1))*4] + data[((y+1)*width + (x+1))*4]) -
               (data[((y-1)*width + (x-1))*4] + 2*data[(y*width + (x-1))*4] + data[((y+1)*width + (x-1))*4]);
@@ -313,7 +376,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
               (data[((y-1)*width + (x-1))*4] + 2*data[((y-1)*width + x)*4] + data[((y-1)*width + (x+1))*4]);
 
             const edgeStrength = Math.sqrt(gx*gx + gy*gy) / 4;
-            if (edgeStrength > 22) {
+            if (edgeStrength > 36) {
               edgeCount++;
             }
           }
@@ -321,32 +384,100 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
       }
 
       const edgeRatio = phoneZonePixels > 0 ? edgeCount / phoneZonePixels : 0;
-      const phoneDetected = edgeRatio > 0.08;
-      const phoneConfidence = Math.min(100, Math.round(edgeRatio * 800));
+      const dynamicThreshold = Math.max(0.18, baseline * 2.2);
+      const phoneDetected = edgeRatio > dynamicThreshold;
+      const phoneConfidence = Math.min(100, Math.round((edgeRatio / dynamicThreshold) * 50));
+
+      // 5. Ear pods / Headphones detection on the sides of the face bounding box
+      let leftEarEdges = 0;
+      let rightEarEdges = 0;
+      let earZonePixels = 0;
+
+      // Define ear scanning regions immediately outside face boundaries
+      const earWidth = Math.max(4, Math.round(faceWidth * 0.18));
+      const earTop = Math.round(minY + faceHeight * 0.32);
+      const earBottom = Math.round(minY + faceHeight * 0.68);
+
+      for (let y = earTop; y <= earBottom; y++) {
+        if (y < 0 || y >= height) continue;
+
+        // Left ear zone: [minX - earWidth, minX]
+        for (let x = Math.max(0, minX - earWidth); x < minX; x++) {
+          earZonePixels++;
+          const idx = (y * width + x) * 4;
+          const r = data[idx];
+          const g = data[idx+1];
+          const b = data[idx+2];
+
+          const brightness = (r + g + b) / 3;
+          const variance = Math.abs(r - g) + Math.abs(g - b) + Math.abs(b - r);
+          // Earpod (Airpod-like white) or over-ear dark headphone band detection (increased sensitivity to 12%)
+          if ((brightness > 195 && variance < 16) || brightness < 35) {
+            leftEarEdges++;
+          }
+        }
+
+        // Right ear zone: [maxX, maxX + earWidth]
+        for (let x = maxX; x <= Math.min(width - 1, maxX + earWidth); x++) {
+          earZonePixels++;
+          const idx = (y * width + x) * 4;
+          const r = data[idx];
+          const g = data[idx+1];
+          const b = data[idx+2];
+
+          const brightness = (r + g + b) / 3;
+          const variance = Math.abs(r - g) + Math.abs(g - b) + Math.abs(b - r);
+          if ((brightness > 195 && variance < 16) || brightness < 35) {
+            rightEarEdges++;
+          }
+        }
+      }
+
+      const earRatio = earZonePixels > 0 ? (leftEarEdges + rightEarEdges) / earZonePixels : 0;
+      const headphonesDetected = earRatio > 0.12; // increased sensitivity threshold for headphones detection
 
       if (!eyeContact) {
         return {
           ok: false,
-          reason: "Eye contact lost. Please focus on the screen.",
+          reason: "Student is looking away from screen (loss of eye contact)",
           faceDetected,
           eyeContact: false,
           phoneDetected,
+          headphonesDetected,
           skinRatio,
           phoneConfidence,
-          asymmetry
+          asymmetry,
+          edgeRatio
         };
       }
 
       if (phoneDetected) {
         return {
           ok: false,
-          reason: "Mobile phone usage detected. Place your devices away.",
+          reason: "Student is holding or using a mobile phone",
           faceDetected,
           eyeContact,
           phoneDetected: true,
+          headphonesDetected,
           skinRatio,
           phoneConfidence,
-          asymmetry
+          asymmetry,
+          edgeRatio
+        };
+      }
+
+      if (headphonesDetected) {
+        return {
+          ok: false,
+          reason: "Student is wearing headphones or ear pods",
+          faceDetected,
+          eyeContact,
+          phoneDetected,
+          headphonesDetected: true,
+          skinRatio,
+          phoneConfidence,
+          asymmetry,
+          edgeRatio
         };
       }
 
@@ -355,9 +486,11 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
         faceDetected: true,
         eyeContact: true,
         phoneDetected: false,
+        headphonesDetected: false,
         skinRatio,
         phoneConfidence,
-        asymmetry
+        asymmetry,
+        edgeRatio
       };
     } catch (e) {
       return {
@@ -365,9 +498,11 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
         faceDetected: true,
         eyeContact: true,
         phoneDetected: false,
+        headphonesDetected: false,
         skinRatio: 0.2,
         phoneConfidence: 0,
-        asymmetry: 0
+        asymmetry: 0,
+        edgeRatio: 0.04
       };
     }
   };
@@ -384,17 +519,18 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
         return;
       }
 
-      // 1. Run custom computer vision analysis
-      const presence = checkPresenceAndDetail(videoEl);
+      // Check camera feed using default baseline
+      const presence = checkPresenceAndDetail(videoEl, 0.05);
       if (!presence.ok) {
-        setCalibrationError(presence.reason || "Feed obstructed.");
+        // Halt calibration and show descriptive sensor error in bold red
+        setCalibrationError(presence.reason || "Sensor calibration blocked.");
         setCalibrationProgress(0);
-        setCalibrationStatus("Calibration halted: Position face inside target outline.");
+        setCalibrationStatus(`Calibration halted: ${presence.reason || "Feed offline."}`);
         timer = setTimeout(runCalibration, 800);
         return;
       }
 
-      // 2. Check native FaceDetector if supported
+      // Check native FaceDetector if supported
       let faceOk = true;
       if ((window as any).FaceDetector) {
         try {
@@ -413,6 +549,9 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
 
       if (faceOk) {
         setCalibrationError(null);
+        // Dynamically measure background edge noise during calibration progress
+        setBaselineEdges(prev => (prev * 3 + presence.edgeRatio) / 4);
+
         setCalibrationProgress(prev => {
           const next = prev + 20;
           if (next >= 100) {
@@ -426,7 +565,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
             ]);
             return 100;
           }
-          setCalibrationStatus(`Calibrating biometric locks... ${next}%`);
+          setCalibrationStatus(`Calibrating proctoring baselines... ${next}%`);
           return next;
         });
       }
@@ -440,47 +579,74 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
 
   // Handle focus switch / fullscreen exit violation triggers
   const handleViolation = (msg: string) => {
-    if (isFinished || isDisqualified || !isSetupCompleted) return;
+    if (isFinished || isDisqualified || !isSetupCompleted || showViolationWarning) return;
 
     setViolations(prev => {
       const nextViolations = prev + 1;
       const timestamp = new Date().toLocaleTimeString();
       setProctorLogs(logs => [`[${timestamp}] SECURITY ALERT: ${msg}`, ...logs]);
 
+      setWarningMessage(msg);
+      setShowViolationWarning(true);
+
       if (nextViolations >= 3) {
         setIsDisqualified(true);
         setScore(0);
         setIsFinished(true);
         cleanupProctoring();
-      } else {
-        setWarningMessage(msg);
-        setShowViolationWarning(true);
+        setShowViolationWarning(false);
       }
       return nextViolations;
     });
   };
+
+  // Warning Modal 25-Second Automatic Failure Countdown Timer
+  useEffect(() => {
+    if (!showViolationWarning) return;
+
+    setWarningCountdown(25);
+    const timer = setInterval(() => {
+      setWarningCountdown(prev => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          setIsDisqualified(true);
+          setScore(0);
+          setIsFinished(true);
+          cleanupProctoring();
+          setShowViolationWarning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [showViolationWarning]);
 
   // Set up proctoring event listeners
   useEffect(() => {
     if (!isSetupCompleted || isFinished || isDisqualified) return;
 
     const handleFullscreenChange = () => {
-      const isFullscreen = document.fullscreenElement !== null ||
-                           (document as any).webkitFullscreenElement !== null ||
-                           (document as any).msFullscreenElement !== null;
+      const isFullscreen = !!(
+        document.fullscreenElement ||
+        (document as any).webkitFullscreenElement ||
+        (document as any).mozFullScreenElement ||
+        (document as any).msFullscreenElement
+      );
       if (!isFullscreen) {
-        handleViolation("Fullscreen mode exited.");
+        handleViolation("Student exited fullscreen mode");
       }
     };
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
-        handleViolation("Tab switched or minimized.");
+        handleViolation("Student switched tabs or minimized browser");
       }
     };
 
     const handleBlur = () => {
-      handleViolation("Browser window lost focus.");
+      handleViolation("Student clicked away from browser window");
     };
 
     document.addEventListener('fullscreenchange', handleFullscreenChange);
@@ -496,27 +662,37 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
     };
   }, [isSetupCompleted, isFinished, isDisqualified]);
 
-  // Continuous background camera checking during exam
+  // Continuous background camera & real audio checking during exam
   useEffect(() => {
     if (!isSetupCompleted || isFinished || isDisqualified || !cameraStream) return;
 
     const interval = setInterval(async () => {
+      if (showViolationWarning) return; // Skip background checks while warning is active
+
       const videoEl = videoRef.current;
       if (!videoEl) return;
 
-      const presence = checkPresenceAndDetail(videoEl);
+      // 1. Check Camera feed status
+      const presence = checkPresenceAndDetail(videoEl, baselineEdges);
       if (!presence.ok) {
         handleViolation(presence.reason || "Webcam feed obstructed/blank.");
         return;
       }
 
-      // Check native FaceDetector if supported
+      // 2. Check Real Acoustic Volume Level
+      const audioStatus = checkAudioLevel();
+      if (!audioStatus.ok) {
+        handleViolation(`Student is speaking or ambient voice noise detected (Volume: ${audioStatus.volume}%).`);
+        return;
+      }
+
+      // 3. Check native FaceDetector if supported
       if ((window as any).FaceDetector) {
         try {
           const detector = new (window as any).FaceDetector({ fastMode: true });
           const faces = await detector.detect(videoEl);
           if (faces.length === 0) {
-            handleViolation("Face not visible in proctor feed.");
+            handleViolation("No candidate visible in proctor feed.");
           }
         } catch (e) {
           console.error(e);
@@ -525,7 +701,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
     }, 4000);
 
     return () => clearInterval(interval);
-  }, [isSetupCompleted, isFinished, isDisqualified, cameraStream]);
+  }, [isSetupCompleted, isFinished, isDisqualified, cameraStream, baselineEdges, showViolationWarning]);
 
   // Run real-time and mock scanner logs in background
   useEffect(() => {
@@ -536,12 +712,16 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
       let phoneConfidence = 0;
       let faceStatus = "SECURE";
       let gazeStatus = "Active (on screen)";
+      let headphonesStatus = "CLEAN";
+
+      const audioStatus = checkAudioLevel();
 
       if (videoEl) {
-        const presence = checkPresenceAndDetail(videoEl);
+        const presence = checkPresenceAndDetail(videoEl, baselineEdges);
         phoneConfidence = presence.phoneConfidence;
         if (!presence.faceDetected) faceStatus = "NOT DETECTED";
         if (!presence.eyeContact) gazeStatus = "DEVIATED (looking away)";
+        if (presence.headphonesDetected) headphonesStatus = "DETECTED";
       }
 
       const mockScans = [
@@ -549,8 +729,8 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
         `Mobile phone detection: ${phoneConfidence}% presence`,
         `Face coordinate verification: ${faceStatus === 'SECURE' ? '100% match' : '0% match'}`,
         `Eye gaze tracking: ${gazeStatus}`,
-        "Secondary display check: None detected",
-        "Acoustic proctoring: Ambient level normal"
+        `Headphones/Earpods scan: ${headphonesStatus}`,
+        `Acoustic proctoring: Ambient level (${audioStatus.volume}%)`
       ];
       const randScan = mockScans[Math.floor(Math.random() * mockScans.length)];
       const timestamp = new Date().toLocaleTimeString();
@@ -558,7 +738,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
     }, 10000);
 
     return () => clearInterval(interval);
-  }, [isSetupCompleted, isFinished, isDisqualified]);
+  }, [isSetupCompleted, isFinished, isDisqualified, baselineEdges]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -576,10 +756,10 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
             </motion.div>
             <div>
               <h2 className="text-4xl font-black text-red-500 mb-2">Disqualified!</h2>
-              <p className="text-lg opacity-60">You breached the security monitoring protocol 3 times.</p>
+              <p className="text-lg opacity-60">You breached the security monitoring protocol.</p>
             </div>
             <div className="p-8 rounded-[3rem] glass-card border border-red-500/30 bg-red-500/5 relative overflow-hidden">
-               <p className="text-md italic font-semibold text-red-400">"Dr. Fox: The exam was terminated due to focus switching or exiting fullscreen. Copying or external aids are strictly forbidden. Practice integrity to earn your points next time."</p>
+               <p className="text-md italic font-semibold text-red-400">"Dr. Fox: The exam was terminated due to a security violation that was not resolved within the grace period. external aids are strictly forbidden. Practice integrity to earn your points next time."</p>
             </div>
             <div className="w-full animate-pulse">
                <button onClick={() => onComplete(0, quiz.questions.length)} className="w-full py-4 bg-red-500 text-white rounded-2xl font-black shadow-xl hover:bg-red-600 transition-all active:scale-95 text-sm uppercase">Accept Result (0 pts)</button>
@@ -629,28 +809,31 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
             </h4>
             <ul className="space-y-3 text-xs opacity-90 leading-relaxed">
               <li className="flex gap-2"><span>🛡️</span> <strong>Fullscreen Enforcement</strong>: The exam locks in fullscreen. Exiting is logged as a focus breach.</li>
-              <li className="flex gap-2"><span>👁️</span> <strong>Active Proctoring Feed</strong>: Web camera is activated to monitor workspace and prevent secondary device usage (e.g. copying from a phone).</li>
-              <li className="flex gap-2"><span>⚠️</span> <strong>Disqualification Clause</strong>: Minimizing the browser, switching tabs, or exiting fullscreen 3 times will result in immediate disqualification and a 0 score.</li>
+              <li className="flex gap-2"><span>👁️</span> <strong>Active Proctoring Feed</strong>: Web camera & microphone are activated to monitor workspace and prevent secondary device usage (e.g. phones or headphones).</li>
+              <li className="flex gap-2"><span>⚠️</span> <strong>Disqualification Clause</strong>: Exiting focus or committing a violation starts a 25-second countdown. If unresolved, the exam terminates immediately with 0 points.</li>
             </ul>
           </div>
 
           <div className="flex gap-4">
             <button 
-              onClick={async () => {
-                // Enter fullscreen synchronously in callback
+              onClick={() => {
+                // Synchronous call to enter fullscreen immediately in callback
                 enterFullscreen();
-                const cameraApproved = await startCamera();
-                if (cameraApproved) {
-                  setIsCameraActivated(true);
-                } else {
-                  if (document.exitFullscreen) {
-                    document.exitFullscreen().catch(() => {});
+                
+                // Spawn camera activation async
+                startCamera().then(cameraApproved => {
+                  if (cameraApproved) {
+                    setIsCameraActivated(true);
+                  } else {
+                    if (document.exitFullscreen) {
+                      document.exitFullscreen().catch(() => {});
+                    }
                   }
-                }
+                });
               }} 
               className="flex-grow py-4 bg-orange-500 text-white rounded-2xl font-black shadow-xl hover:bg-orange-600 transition-all active:scale-95 flex items-center justify-center gap-2 text-sm uppercase tracking-wide"
             >
-              <Icons.Video size={20} /> Authorize Web Camera & Begin
+              <Icons.Video size={20} /> Authorize Sensors & Begin
             </button>
             <button 
               onClick={onClose} 
@@ -673,8 +856,8 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
           </div>
           
           <div>
-            <h2 className="text-3xl font-black mb-2">Biometric Calibration</h2>
-            <p className="opacity-60 text-sm">Please face the camera directly to verify your identity and calibrate proctoring sensors.</p>
+            <h2 className="text-3xl font-black mb-2">Sensor & Biometric Calibration</h2>
+            <p className="opacity-60 text-sm">Please face the camera directly. Remain quiet so proctoring sensors can calibrate baseline audio & video.</p>
           </div>
 
           {/* Video feed with overlay */}
@@ -699,7 +882,9 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
           {/* Calibration Progress Bar */}
           <div className="max-w-sm mx-auto space-y-2">
             <div className="flex justify-between text-xs font-bold text-left">
-              <span className={calibrationError ? 'text-red-500' : 'text-orange-500'}>{calibrationStatus}</span>
+              <span className={calibrationError ? 'text-red-500 font-extrabold' : 'text-orange-500'}>
+                {calibrationError ? `⚠️ ${calibrationError}` : calibrationStatus}
+              </span>
               <span>{calibrationProgress}%</span>
             </div>
             <div className="h-2 w-full bg-white/10 rounded-full overflow-hidden">
@@ -710,11 +895,6 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
                 style={{ width: `${calibrationProgress}%` }}
               />
             </div>
-            {calibrationError && (
-              <p className="text-[10px] text-red-500 font-bold mt-1 text-left flex items-center gap-1">
-                <span>⚠️</span> {calibrationError}
-              </p>
-            )}
           </div>
 
           <div className="flex gap-4 max-w-sm mx-auto w-full">
@@ -913,7 +1093,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
   return (
     <div 
       ref={containerRef} 
-      className={`w-full min-h-screen flex flex-col overflow-y-auto p-4 md:p-8 justify-center items-center ${
+      className={`w-full min-h-screen flex flex-col overflow-y-auto p-4 md:p-8 ${
         isDarkMode ? 'bg-zinc-950 text-white' : 'bg-slate-50 text-slate-800'
       }`}
     >
@@ -941,7 +1121,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
 
       {renderContent()}
 
-      {/* Violation Warning Modal */}
+      {/* Violation Warning Modal with 25-Second Failure Countdown */}
       <AnimatePresence>
         {showViolationWarning && (
           <div className="fixed inset-0 z-[100] bg-black/90 flex items-center justify-center p-4">
@@ -958,16 +1138,27 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
               </div>
               
               <div>
-                <h3 className="text-2xl font-black text-red-500">Security Breach Detected</h3>
-                <p className="text-xs opacity-60 mt-1">Focus deviation logged: {warningMessage}</p>
+                <h3 className="text-2xl font-black text-red-500 uppercase tracking-wide">Security Breach</h3>
+                {/* Descriptive violation warning alert banner */}
+                <p className="text-sm font-black text-red-400 bg-red-500/10 p-3.5 rounded-xl border border-red-500/20 mt-3">
+                  ⚠️ Violation: {warningMessage}
+                </p>
               </div>
 
-              <div className="p-4 rounded-2xl bg-red-500/5 border border-red-500/10">
-                <p className="text-sm font-bold">
-                  Violations: <span className="text-red-500">{violations}</span> / 3
+              {/* Pulsing countdown timer display */}
+              <div className="p-6 rounded-[2rem] bg-red-500/5 border border-red-500/20 shadow-inner space-y-2">
+                <div className="text-5xl font-black text-red-500 animate-pulse tracking-tight">
+                  {warningCountdown}s
+                </div>
+                <p className="text-xs font-bold text-red-400 uppercase tracking-widest">
+                  Until Disqualification (0 Pts)
                 </p>
-                <p className="text-[10px] opacity-65 mt-1">
-                  At 3 violations, you will be disqualified and receive a score of 0.
+              </div>
+
+              <div className="p-3 bg-white/5 rounded-xl border border-white/5">
+                <p className="text-[10px] opacity-65">
+                  Warning strike logged: <span className="text-red-500 font-bold">{violations}</span> / 3.
+                  Resolve the breach and click resume to prevent automatic failure.
                 </p>
               </div>
 
@@ -976,7 +1167,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
                   setShowViolationWarning(false);
                   enterFullscreen();
                 }}
-                className="w-full py-3 bg-red-500 text-white rounded-xl font-black hover:bg-red-600 transition-all flex items-center justify-center gap-2 text-xs uppercase"
+                className="w-full py-4 bg-red-500 text-white rounded-xl font-black hover:bg-red-600 transition-all flex items-center justify-center gap-2 text-xs uppercase tracking-wider"
               >
                 <Icons.Zap /> Resume Secure Exam
               </button>
