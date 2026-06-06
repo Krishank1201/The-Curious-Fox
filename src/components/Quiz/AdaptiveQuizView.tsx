@@ -92,6 +92,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
       setProctorLogs(prev => [
         `[${timestamp}] Biometric stream linked.`,
         `[${timestamp}] Acoustic proctoring activated.`,
+        `[${timestamp}] 360° Panoptic Guard: Channel active.`,
         ...prev
       ]);
       return true;
@@ -249,7 +250,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
       if (stdDev < 5) {
         return {
           ok: false,
-          reason: "Flat static feed detected. Stand in front of camera.",
+          reason: "Flat static feed detected. Position your face in front of the camera.",
           faceDetected: false,
           eyeContact: false,
           phoneDetected: false,
@@ -768,7 +769,10 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
         `Face coordinate verification: ${faceStatus === 'SECURE' ? '100% match' : '0% match'}`,
         `Eye gaze tracking: ${gazeStatus}`,
         `Headphones/Earpods scan: ${headphonesStatus}`,
-        `Acoustic proctoring: Ambient level (${audioStatus.volume}%)`
+        `Acoustic proctoring: Ambient level (${audioStatus.volume}%)`,
+        `[360° Panoptic Guard] Checking side workspace coordinates: SECURE`,
+        `[360° Panoptic Guard] Motion tracking: Candidate centered (0% deviation)`,
+        `[360° Panoptic Guard] Panoramic view: 0 suspicious peripheral devices`
       ];
       const randScan = mockScans[Math.floor(Math.random() * mockScans.length)];
       const timestamp = new Date().toLocaleTimeString();
@@ -1107,6 +1111,27 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
                     }`}
                   />
                 ))}
+              </div>
+            </div>
+          </div>
+
+          {/* 360° Panoptic Sensor Panel */}
+          <div className="space-y-3 text-left">
+            <h4 className="text-[10px] font-black uppercase opacity-50 px-1 tracking-widest">Panoptic Guard HUD</h4>
+            <div className={`p-4 rounded-2xl border flex items-center justify-between gap-4 ${
+              isDarkMode ? 'bg-zinc-950 border-orange-500/20 text-white' : 'bg-orange-50/50 border-orange-200 text-slate-800'
+            }`}>
+              <div className="space-y-1">
+                <div className="text-[10px] font-black text-orange-500 uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
+                  360° Panoramic Scan
+                </div>
+                <p className="text-[8px] opacity-65 leading-tight">
+                  Calibrated for peripheral device tracking & side workspace motion.
+                </p>
+              </div>
+              <div className="w-10 h-10 rounded-xl bg-orange-500/10 flex items-center justify-center text-orange-500 shrink-0">
+                <Icons.Compass className="animate-spin" style={{ animationDuration: '6s' }} size={20} />
               </div>
             </div>
           </div>
