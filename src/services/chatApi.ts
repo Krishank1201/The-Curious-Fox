@@ -1,9 +1,12 @@
 const API_BASE = 'http://localhost:5000/api';
 
-// Helper to get auth token (since we bypass auth, any dummy token works)
-const getAuthHeader = () => ({
-  'Authorization': 'Bearer dummy-token-for-development'
-});
+// Helper to get auth token from local storage
+const getAuthHeader = () => {
+  const token = localStorage.getItem('curious_fox_token') || '';
+  return {
+    'Authorization': `Bearer ${token}`
+  };
+};
 
 export interface Chat {
   id: string;

@@ -36,6 +36,7 @@ const App: React.FC = () => {
   const handleLogout = () => {
     setUser(null);
     localStorage.removeItem('curious_fox_user');
+    localStorage.removeItem('curious_fox_token');
   };
 
   const toggleTheme = () => setIsDarkMode(!isDarkMode);

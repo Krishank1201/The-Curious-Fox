@@ -73,17 +73,16 @@ app.post('/api/auth/signup', async (req, res) => {
       });
     }
 
-    // Call Supabase SignUp API
-    const { data, error } = await supabase.auth.signUp({
+    // Call Supabase Admin Auth API to create user with auto-confirmed email
+    const { data, error } = await supabase.auth.admin.createUser({
       email,
       password,
-      options: {
-        data: {
-          full_name: `${firstName} ${lastName}`,
-          firstName,
-          lastName,
-          usn
-        }
+      email_confirm: true,
+      user_metadata: {
+        full_name: `${firstName} ${lastName}`,
+        firstName,
+        lastName,
+        usn
       }
     });
 
