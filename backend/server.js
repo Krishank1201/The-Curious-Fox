@@ -60,6 +60,110 @@ const getChatMode = async (chatId) => {
 
 // ========== ROUTES ==========
 
+// Sign Up Route with Password Strength Check
+app.post('/api/auth/signup', async (req, res) => {
+  try {
+    const { email, password, firstName, lastName, usn } = req.body;
+
+    // Password must be min 8 characters, containing uppercase, lowercase, digit, and special char
+    const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
+    if (!passwordRegex.test(password)) {
+      return res.status(400).json({
+        error: 'Password must be at least 8 characters long, and contain at least one uppercase letter, one lowercase letter, one number, and one special character.'
+      });
+    }
+
+    // Call Supabase SignUp API
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          full_name: `${firstName} ${lastName}`,
+          firstName,
+          lastName,
+          usn
+        }
+      }
+    });
+
+    if (error) {
+      return res.status(400).json({ error: error.message });
+    }
+
+    if (!data.user) {
+      return res.status(400).json({ error: 'Sign up failed' });
+    }
+
+    // Insert user row into profiles table directly
+    const { error: profileError } = await supabase
+      .from('profiles')
+      .upsert({
+        id: data.user.id,
+        full_name: `${firstName} ${lastName}`,
+        avatar_url: null
+      });
+
+    if (profileError) {
+      console.warn("Failed to create profile during signup:", profileError);
+    }
+
+    return res.status(201).json({
+      message: 'Sign up successful! You can now log in.',
+      user: {
+        id: data.user.id,
+        email: data.user.email,
+        firstName,
+        lastName,
+        usn
+      }
+    });
+  } catch (err) {
+    console.error('Signup error:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Login Route
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password
+    });
+
+    if (error) {
+      return res.status(400).json({ error: error.message });
+    }
+
+    if (!data.session || !data.user) {
+      return res.status(400).json({ error: 'Invalid credentials or login failed' });
+    }
+
+    // Get user metadata attributes
+    const metadata = data.user.user_metadata || {};
+    const firstName = metadata.firstName || metadata.full_name?.split(' ')[0] || 'Student';
+    const lastName = metadata.lastName || metadata.full_name?.split(' ')[1] || 'Fox';
+    const usn = metadata.usn || '1RUA24CSE0000';
+
+    return res.json({
+      token: data.session.access_token,
+      user: {
+        firstName,
+        lastName,
+        usn,
+        email: data.user.email,
+        isLoggedIn: true
+      }
+    });
+  } catch (err) {
+    console.error('Login error:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 app.post('/api/chats', requireAuth, async (req, res) => {
   try {
     const user_id = req.user.id;
