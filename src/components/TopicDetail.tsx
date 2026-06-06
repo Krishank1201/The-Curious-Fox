@@ -1189,6 +1189,7 @@ const TopicDetail: React.FC<TopicDetailProps> = ({ isDarkMode, user, onUserUpdat
                             setParams={setKmeansParams} 
                             onRun={handleRunLab} 
                             isLoading={isLoading || (kmeansParams.dataset === 'custom' && !customKMeansData)} 
+                            isDarkMode={isDarkMode}
                           />
                           {kmeansParams.dataset === 'custom' && (
                             <DatasetUploadPanel
@@ -1251,10 +1252,14 @@ const TopicDetail: React.FC<TopicDetailProps> = ({ isDarkMode, user, onUserUpdat
                                     });
                                   }
                                 }}
-                                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 outline-none focus:border-orange-500 text-sm font-bold text-white bg-black"
+                                className={`w-full rounded-xl px-4 py-2 outline-none focus:border-orange-500 text-sm font-bold border transition-colors ${
+                                  isDarkMode 
+                                    ? 'bg-neutral-900 border-white/10 text-white' 
+                                    : 'bg-white border-orange-200 text-slate-900'
+                                }`}
                               >
-                                <option value="synthetic">Synthetic 3D Cloud</option>
-                                <option value="custom">Custom Dataset (CSV/JSON)</option>
+                                <option value="synthetic" className={isDarkMode ? 'bg-neutral-900 text-white' : 'bg-white text-slate-900'}>Synthetic 3D Cloud</option>
+                                <option value="custom" className={isDarkMode ? 'bg-neutral-900 text-white' : 'bg-white text-slate-900'}>Custom Dataset (CSV/JSON)</option>
                               </select>
                             </div>
                             {pcaDataset === 'custom' && (

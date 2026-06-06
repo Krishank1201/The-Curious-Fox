@@ -63,7 +63,13 @@ export const DatasetUploadPanel: React.FC<DatasetUploadPanelProps> = ({ topicId,
           let colNames: string[] = [];
 
           if (file.name.endsWith('.json')) {
-            const parsed = JSON.parse(text);
+            let parsed;
+            try {
+              parsed = JSON.parse(text);
+            } catch (je) {
+              setError("Dr. Fox: The JSON file is malformed and could not be parsed.");
+              return;
+            }
             if (Array.isArray(parsed)) {
               if (parsed.every(row => Array.isArray(row))) {
                 points = parsed.map(row => row.map((val: any) => Number(val)));
@@ -73,17 +79,40 @@ export const DatasetUploadPanel: React.FC<DatasetUploadPanelProps> = ({ topicId,
                 colNames = keys;
                 points = parsed.map(row => keys.map(k => Number(row[k])));
               }
+            } else {
+              setError("Dr. Fox: JSON dataset must be an array of coordinate rows or array of objects.");
+              return;
             }
           } else {
             // Assume CSV
             const rows = text.split('\n').map(row => row.trim()).filter(Boolean);
             if (rows.length > 0) {
               const firstRow = rows[0].split(',');
-              const hasHeader = firstRow.some(val => isNaN(Number(val)));
+              const hasHeader = firstRow.some(val => isNaN(Number(val.trim())));
               let startIdx = 0;
               if (hasHeader) {
                 colNames = firstRow.map(name => name.trim());
                 startIdx = 1;
+              }
+
+              // Check non-numeric ratio in data rows (excluding header)
+              let totalCells = 0;
+              let nonNumericCells = 0;
+              const testRowsCount = Math.min(15, rows.length - startIdx);
+              for (let i = startIdx; i < startIdx + testRowsCount; i++) {
+                const cells = rows[i].split(',').map(c => c.trim()).filter(Boolean);
+                cells.forEach(cell => {
+                  totalCells++;
+                  if (isNaN(Number(cell))) {
+                    nonNumericCells++;
+                  }
+                });
+              }
+
+              const nonNumericRatio = totalCells > 0 ? nonNumericCells / totalCells : 0;
+              if (nonNumericRatio > 0.25) {
+                setError(`Dr. Fox: This file appears to contain transactional lists or descriptive text (contains ${Math.round(nonNumericRatio * 100)}% non-numeric cells) and is not suitable for ${topicId === 'kmeans' ? 'K-Means' : 'PCA'}. ${topicId === 'kmeans' ? 'K-Means' : 'PCA'} requires numeric coordinates.`);
+                return;
               }
 
               for (let i = startIdx; i < rows.length; i++) {
@@ -97,7 +126,7 @@ export const DatasetUploadPanel: React.FC<DatasetUploadPanelProps> = ({ topicId,
 
           // Validations
           if (points.length < 10) {
-            setError(`Dr. Fox: Dataset too small. Found ${points.length} rows, but I need at least 10 rows for meaningful analysis.`);
+            setError(`Dr. Fox: Dataset too small or contains non-numeric rows. Found only ${points.length} valid numeric coordinate rows, but I need at least 10 rows for meaningful analysis.`);
             return;
           }
 
@@ -105,7 +134,11 @@ export const DatasetUploadPanel: React.FC<DatasetUploadPanelProps> = ({ topicId,
           const minCols = topicId === 'kmeans' ? 2 : 3;
 
           if (colCount < minCols) {
-            setError(`Dr. Fox: Insufficient features. Active coordinates contain only ${colCount} numeric dimensions, but I require at least ${minCols} numeric columns.`);
+            if (topicId === 'pca') {
+              setError(`Dr. Fox: PCA requires at least 3 numeric dimensions/columns to perform 3D projection, but this dataset contains only ${colCount} columns.`);
+            } else {
+              setError(`Dr. Fox: K-Means requires at least 2 numeric dimensions/columns, but this dataset contains only ${colCount} columns.`);
+            }
             return;
           }
 
@@ -115,6 +148,26 @@ export const DatasetUploadPanel: React.FC<DatasetUploadPanelProps> = ({ topicId,
           // Parse transactions from CSV/TXT
           let transactions: string[][] = [];
           const rows = text.split('\n').map(row => row.trim()).filter(Boolean);
+
+          // Check if the lines contain numeric coordinates rather than transaction text
+          let totalCells = 0;
+          let numericCells = 0;
+          const testRowsCount = Math.min(15, rows.length);
+          for (let i = 0; i < testRowsCount; i++) {
+            const cells = rows[i].split(',').map(c => c.trim()).filter(Boolean);
+            cells.forEach(cell => {
+              totalCells++;
+              if (!isNaN(Number(cell))) {
+                numericCells++;
+              }
+            });
+          }
+
+          const numericRatio = totalCells > 0 ? numericCells / totalCells : 0;
+          if (numericRatio > 0.8) {
+            setError(`Dr. Fox: This file appears to contain numeric coordinates (${Math.round(numericRatio * 100)}% numbers), which is not suitable for Apriori. Apriori requires transaction lists containing text items (e.g. Milk, Bread).`);
+            return;
+          }
 
           rows.forEach(row => {
             const items = row.split(',').map(item => item.trim()).filter(Boolean);
@@ -131,6 +184,19 @@ export const DatasetUploadPanel: React.FC<DatasetUploadPanelProps> = ({ topicId,
           // Count unique items
           const uniqueItems = new Set<string>();
           transactions.forEach(t => t.forEach(i => uniqueItems.add(i)));
+
+          // Check if unique items are mostly numbers
+          let numItemsCount = 0;
+          uniqueItems.forEach(item => {
+            if (!isNaN(Number(item))) {
+              numItemsCount++;
+            }
+          });
+          const numItemsRatio = uniqueItems.size > 0 ? numItemsCount / uniqueItems.size : 0;
+          if (numItemsRatio > 0.6) {
+            setError(`Dr. Fox: This dataset contains mostly numeric items. Apriori expects transaction logs containing named products (e.g. Bread, Milk) rather than coordinates or indices.`);
+            return;
+          }
 
           setSuccessInfo(`Successfully loaded transaction logs: ${transactions.length} records parsed, containing ${uniqueItems.size} unique items.`);
           onDataLoaded(transactions);
