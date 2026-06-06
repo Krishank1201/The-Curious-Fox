@@ -411,7 +411,6 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
 
           const brightness = (r + g + b) / 3;
           const variance = Math.abs(r - g) + Math.abs(g - b) + Math.abs(b - r);
-          // Earpod (Airpod-like white) or over-ear dark headphone band detection (increased sensitivity to 12%)
           if ((brightness > 195 && variance < 16) || brightness < 35) {
             leftEarEdges++;
           }
@@ -434,7 +433,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
       }
 
       const earRatio = earZonePixels > 0 ? (leftEarEdges + rightEarEdges) / earZonePixels : 0;
-      const headphonesDetected = earRatio > 0.12; // increased sensitivity threshold for headphones detection
+      const headphonesDetected = earRatio > 0.12;
 
       if (!eyeContact) {
         return {
@@ -646,19 +645,58 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
     };
 
     const handleBlur = () => {
-      handleViolation("Student clicked away from browser window");
+      // Blur can also be triggered by opening OS snipping tools or screenshot overlays (e.g. Win+Shift+S)
+      handleViolation("Student clicked away from window (likely screenshot tool or blur trigger)");
+    };
+
+    // Prevent copy, cut, and right-click context menu events inside the exam
+    const handleCopy = (e: ClipboardEvent) => {
+      e.preventDefault();
+      handleViolation("Content copying / text extraction attempt");
+    };
+
+    const handleContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+      handleViolation("Right-click context menu action triggered");
+    };
+
+    // Detect screenshot keys and combinations
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // PrintScreen key check
+      if (e.key === 'PrintScreen' || e.keyCode === 44) {
+        handleViolation("Screenshot action captured (PrintScreen key)");
+        e.preventDefault();
+      }
+      // Mac Cmd + Shift + 3 or Cmd + Shift + 4 check
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === '3' || e.key === '4' || e.keyCode === 51 || e.keyCode === 52)) {
+        handleViolation("Screenshot shortcut combination detected");
+        e.preventDefault();
+      }
+      // Developer tool F12 / Cmd+Opt+I protection
+      if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'i' || e.key === 'C' || e.key === 'c' || e.key === 'J' || e.key === 'j'))) {
+        handleViolation("Developer tools activation shortcut detected");
+        e.preventDefault();
+      }
     };
 
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('blur', handleBlur);
+    document.addEventListener('copy', handleCopy);
+    document.addEventListener('cut', handleCopy);
+    document.addEventListener('contextmenu', handleContextMenu);
+    window.addEventListener('keydown', handleKeyDown, true);
 
     return () => {
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('blur', handleBlur);
+      document.removeEventListener('copy', handleCopy);
+      document.removeEventListener('cut', handleCopy);
+      document.removeEventListener('contextmenu', handleContextMenu);
+      window.removeEventListener('keydown', handleKeyDown, true);
     };
   }, [isSetupCompleted, isFinished, isDisqualified]);
 
@@ -750,7 +788,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
     if (isFinished) {
       if (isDisqualified) {
         return (
-          <div className="flex-grow flex flex-col items-center justify-center p-10 text-center space-y-8 max-w-2xl mx-auto my-auto">
+          <div className="flex-grow flex flex-col items-center justify-center p-10 text-center space-y-8 max-w-2xl mx-auto my-auto select-none">
             <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="w-32 h-32 bg-red-500 rounded-full flex items-center justify-center text-white shadow-2xl">
                <Icons.ShieldAlert size={64} />
             </motion.div>
@@ -769,7 +807,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
       }
 
       return (
-        <div className="flex-grow flex flex-col items-center justify-center p-10 text-center space-y-8 max-w-2xl mx-auto my-auto">
+        <div className="flex-grow flex flex-col items-center justify-center p-10 text-center space-y-8 max-w-2xl mx-auto my-auto select-none">
           <motion.div initial={{ scale: 0 }} animate={{ scale: 1, rotate: 360 }} className="w-32 h-32 bg-orange-500 rounded-full flex items-center justify-center text-white shadow-2xl">
              <Icons.Trophy size={64} />
           </motion.div>
@@ -791,7 +829,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
 
     if (!isCameraActivated) {
       return (
-        <div className="max-w-2xl mx-auto w-full p-6 md:p-10 text-center space-y-8 my-auto flex-grow flex flex-col justify-center">
+        <div className="max-w-2xl mx-auto w-full p-6 md:p-10 text-center space-y-8 my-auto flex-grow flex flex-col justify-center select-none">
           <div className="w-20 h-20 rounded-3xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-500 mx-auto animate-pulse">
             <Icons.ShieldAlert size={40} />
           </div>
@@ -850,7 +888,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
 
     if (!isSetupCompleted) {
       return (
-        <div className="max-w-2xl mx-auto w-full p-6 md:p-10 text-center space-y-8 my-auto flex-grow flex flex-col justify-center">
+        <div className="max-w-2xl mx-auto w-full p-6 md:p-10 text-center space-y-8 my-auto flex-grow flex flex-col justify-center select-none">
           <div className="w-20 h-20 rounded-3xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-500 mx-auto animate-pulse">
             <Icons.ShieldAlert size={40} />
           </div>
@@ -923,7 +961,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
     }
 
     return (
-      <div className="flex flex-col lg:flex-row gap-8 w-full max-w-7xl mx-auto flex-grow items-stretch">
+      <div className="flex flex-col lg:flex-row gap-8 w-full max-w-7xl mx-auto flex-grow items-stretch select-none">
         
         {/* Left Column: Quiz Content (2/3 width) */}
         <div className="flex-grow lg:w-2/3 flex flex-col justify-between space-y-8 text-left">
@@ -954,19 +992,19 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
             <motion.div 
               key={currentIdx}
               initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}
-              className="flex-grow flex flex-col gap-6"
+              className="flex-grow flex flex-col gap-6 select-none"
             >
-              <div className="space-y-4">
+              <div className="space-y-4 select-none">
                  <span className="px-3 py-1 rounded-full bg-orange-500/10 text-orange-500 text-[10px] font-black uppercase border border-orange-500/20">{currentQ.bloom_level} Cognitive Depth</span>
-                 <h2 className="text-2xl font-black leading-tight">{currentQ.question_text}</h2>
+                 <h2 className="text-2xl font-black leading-tight select-none">{currentQ.question_text}</h2>
               </div>
 
-              <div className="grid gap-3">
+              <div className="grid gap-3 select-none">
                 {currentQ.options.map((opt, i) => {
                   const isSelected = selectedOpt === opt;
                   const isCorrectOpt = opt === currentQ.correct_answer;
                   
-                  let styles = "w-full p-5 rounded-[1.5rem] border-2 text-left text-sm font-bold transition-all flex items-center justify-between group ";
+                  let styles = "w-full p-5 rounded-[1.5rem] border-2 text-left text-sm font-bold transition-all flex items-center justify-between group select-none ";
                   if (!showFeedback) {
                     styles += isDarkMode 
                       ? "bg-white/5 border-white/5 hover:border-orange-500/50 hover:bg-orange-500/5 text-white" 
@@ -1117,6 +1155,12 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
           background: rgba(249, 115, 22, 0.3);
           border-radius: 2px;
         }
+        .select-none {
+          user-select: none !important;
+          -webkit-user-select: none !important;
+          -moz-user-select: none !important;
+          -ms-user-select: none !important;
+        }
       `}</style>
 
       {renderContent()}
@@ -1124,7 +1168,7 @@ const AdaptiveQuizView: React.FC<AdaptiveQuizViewProps> = ({ quiz, onComplete, o
       {/* Violation Warning Modal with 25-Second Failure Countdown */}
       <AnimatePresence>
         {showViolationWarning && (
-          <div className="fixed inset-0 z-[100] bg-black/90 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-[100] bg-black/90 flex items-center justify-center p-4 select-none">
             <motion.div 
               initial={{ scale: 0.9, opacity: 0 }} 
               animate={{ scale: 1, opacity: 1 }} 
