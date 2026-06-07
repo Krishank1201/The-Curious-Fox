@@ -5,6 +5,7 @@ import * as Icons from 'lucide-react';
 import { drFox } from '../services/drFoxService';
 import { LabMode, PracticeType, User } from '../types';
 import { addPoints } from '../services/pointsManager';
+import { trackEvent } from '../services/analytics';
 
 interface CodingLabProps {
   algorithm: 'kmeans' | 'apriori' | 'pca';
@@ -35,6 +36,8 @@ const CodingLab: React.FC<CodingLabProps> = ({ algorithm, onClose, isDarkMode, u
 
   useEffect(() => {
     loadContent();
+    // Track lab started
+    trackEvent({ eventType: 'coding_started', timestamp: Date.now(), topicId: algorithm, evidenceWeight: 50, metadata: { mode } });
   }, [mode, stepIndex, practiceType]);
 
   const loadContent = async () => {
@@ -118,6 +121,7 @@ const CodingLab: React.FC<CodingLabProps> = ({ algorithm, onClose, isDarkMode, u
         const result = await drFox.submitPractice(algorithm, practiceType, stepIndex, userCode);
         setFeedback(result);
         if (result?.is_correct) {
+          trackEvent({ eventType: 'coding_completed', timestamp: Date.now(), topicId: algorithm, evidenceWeight: 80, metadata: { practiceType, stepIndex } });
           let earned = 0;
           if (practiceType === 'dependent') {
             // +12 Base, -2 per hint
@@ -161,6 +165,7 @@ const CodingLab: React.FC<CodingLabProps> = ({ algorithm, onClose, isDarkMode, u
             );
             if (onUserUpdate) onUserUpdate(updatedUser);
           }
+          trackEvent({ eventType: 'coding_test_passed', timestamp: Date.now(), topicId: algorithm, evidenceWeight: 95, metadata: { earned } });
         }
       }
     } catch (err) {

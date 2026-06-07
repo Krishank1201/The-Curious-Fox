@@ -15,9 +15,14 @@ import TopicChatbot from './TopicChatbot';
 import FoxRoadmap from './Roadmap/FoxRoadmap';
 import { DatasetUploadPanel } from './DatasetUploadPanel';
 import AdaptiveQuizView from './Quiz/AdaptiveQuizView';
-import { generateRoadmap, Roadmap } from '../services/roadmapEngine';
+import { generateRoadmap, Roadmap, injectRevisionTopics } from '../services/roadmapEngine';
 import { generateAdaptiveQuiz } from '../services/quizEngine';
 import * as Icons from 'lucide-react';
+import { trackEvent } from '../services/analytics';
+import knowledgeStateService from '../services/knowledgeStateService';
+import reviewRecommendationService from '../services/reviewRecommendationService';
+import learnerStateService from '../services/learnerStateService';
+import masteryValidator from '../services/masteryValidator';
 import { 
   LineChart, 
   Line, 
@@ -176,7 +181,18 @@ const TopicDetail: React.FC<TopicDetailProps> = ({ isDarkMode, user, onUserUpdat
       if (savedRoadmap) {
         setActiveRoadmap(JSON.parse(savedRoadmap));
       } else {
-        const roadmap = generateRoadmap(topic.id as any, user.assessmentResult);
+        let roadmap = generateRoadmap(topic.id as any, user.assessmentResult);
+        
+        // Inject revision topics if user has topics needing review
+        const userId = user.id || 'default_user';
+        const knowledgeStates = knowledgeStateService.getKnowledgeState(userId) as Record<string, import('../types').KnowledgeStateEntry>;
+        const reviewEntries = reviewRecommendationService.getTopicsNeedingReview(knowledgeStates ?? {});
+        const topicsNeedingReview = reviewEntries.map(e => e.topicId);
+        
+        if (topicsNeedingReview.length > 0) {
+          roadmap = injectRevisionTopics(roadmap, topicsNeedingReview);
+        }
+        
         setActiveRoadmap(roadmap);
         localStorage.setItem(`curious_fox_roadmap_${topic.id}`, JSON.stringify(roadmap));
       }
@@ -216,7 +232,7 @@ const TopicDetail: React.FC<TopicDetailProps> = ({ isDarkMode, user, onUserUpdat
         model: 'gemini-3-flash-preview',
         contents: prompt,
       });
-      setDrFoxAnalysis(response.text);
+      setDrFoxAnalysis(response.text ?? "");
     } catch (err) {
       setDrFoxAnalysis("Dr. Fox: AI analysis encountered a minor glitch. Your metrics look promising—try adjusting parameters to refine the discovery!");
     } finally {
@@ -1002,23 +1018,53 @@ const TopicDetail: React.FC<TopicDetailProps> = ({ isDarkMode, user, onUserUpdat
                 onClose={() => setActiveAdaptiveQuiz(null)}
                 isDarkMode={isDarkMode}
                 onComplete={(score, total) => {
-                   const masteryPointsEarned = score * 20;
-                   setMasteryPoints(prev => prev + masteryPointsEarned);
-                   
-                   // Add to global user points
-                   if (user) {
-                     const { user: updatedUser } = addPoints(
-                       user,
-                       'quiz',
-                       masteryPointsEarned,
-                       topicId,
-                       `Quiz completed: ${score}/${total} correct`
-                     );
-                     if (onUserUpdate) onUserUpdate(updatedUser);
-                   }
-                   
-                   setActiveAdaptiveQuiz(null);
-                   setActiveTab('overview');
+                  const masteryPointsEarned = score * 20;
+                  setMasteryPoints(prev => prev + masteryPointsEarned);
+
+                  const getUserId = (): string => {
+                    const u = user || (localStorage.getItem('curious_fox_user') ? JSON.parse(localStorage.getItem('curious_fox_user') as string) : null);
+                    return (u as any)?.id || (u as any)?.usn || (u as any)?.email || 'default_user';
+                  };
+
+                  const userId = getUserId();
+                  const quizCompletedEvidenceWeight = Math.round((score / total) * 100);
+
+                  // Route adaptive quiz evidence into LearnerStateService
+                  learnerStateService.recordEvent(userId, {
+                    eventType: 'quiz_completed',
+                    timestamp: Date.now(),
+                    topicId: topicId || topic.id,
+                    evidenceWeight: quizCompletedEvidenceWeight,
+                    metadata: {
+                      score,
+                      total,
+                      percentage: quizCompletedEvidenceWeight,
+                      completionTime: Date.now()
+                    }
+                  });
+
+                  // Invoke MasteryValidator; it updates KnowledgeState via the existing KnowledgeStateService calls
+                  if (topicId) {
+                    masteryValidator.validate(userId, topicId);
+                  }
+
+                  // Keep retention/forgetting curves and review scheduling in sync
+                  knowledgeStateService.updateAllForgettingCurves(userId);
+
+                  // Add to global user points
+                  if (user) {
+                    const { user: updatedUser } = addPoints(
+                      user,
+                      'quiz',
+                      masteryPointsEarned,
+                      topicId,
+                      `Quiz completed: ${score}/${total} correct`
+                    );
+                    if (onUserUpdate) onUserUpdate(updatedUser);
+                  }
+
+                  setActiveAdaptiveQuiz(null);
+                  setActiveTab('overview');
                 }}
              />
           </div>
@@ -1103,7 +1149,9 @@ const TopicDetail: React.FC<TopicDetailProps> = ({ isDarkMode, user, onUserUpdat
                             </div>
                           </div>
                           <div className="flex items-center gap-2">
-                            <a href={mat.url} target="_blank" rel="noopener noreferrer" className={`p-3 rounded-xl transition-all border ${isDarkMode ? 'bg-white/5 hover:bg-white/10 border-white/10 text-orange-500' : 'bg-orange-50 hover:bg-orange-100 border-orange-200 text-orange-600'}`}><Icons.Eye size={18} /></a>
+                            <a href={mat.url} target="_blank" rel="noopener noreferrer" onClick={() => {
+                              try { trackEvent({ eventType: 'pdf_opened', timestamp: Date.now(), topicId: topic.id, evidenceWeight: 40, metadata: { materialId: mat.id } }); } catch (e) {}
+                            }} className={`p-3 rounded-xl transition-all border ${isDarkMode ? 'bg-white/5 hover:bg-white/10 border-white/10 text-orange-500' : 'bg-orange-50 hover:bg-orange-100 border-orange-200 text-orange-600'}`}><Icons.Eye size={18} /></a>
                             <button onClick={() => toggleDownload(mat.id)} className={`p-3 rounded-xl transition-all border ${downloadedIds.has(mat.id) ? 'bg-green-500/20 text-green-500 border-green-500/30' : isDarkMode ? 'bg-orange-500/10 text-orange-500 hover:bg-orange-500 hover:text-white border-white/10' : 'bg-orange-100 text-orange-600 hover:bg-orange-500 hover:text-white border-orange-200'}`}>
                               {downloadedIds.has(mat.id) ? <Icons.Check size={18} /> : <Icons.Download size={18} />}
                             </button>
@@ -1144,7 +1192,9 @@ const TopicDetail: React.FC<TopicDetailProps> = ({ isDarkMode, user, onUserUpdat
                                 <td className="px-6 py-4 font-bold text-sm">{vid.title}</td>
                                 <td className="px-6 py-4 text-xs font-bold opacity-50">{vid.duration}</td>
                                 <td className="px-6 py-4 text-center">
-                                  <a href={vid.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-orange-500/10 text-orange-500 hover:bg-orange-500 hover:text-white transition-all"><Icons.ExternalLink size={14} /></a>
+                                  <a href={vid.url} target="_blank" rel="noopener noreferrer" onClick={() => {
+                                    try { trackEvent({ eventType: 'video_started', timestamp: Date.now(), topicId: topic.id, evidenceWeight: 50, metadata: { videoId: vid.id } }); } catch (e) {}
+                                  }} className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-orange-500/10 text-orange-500 hover:bg-orange-500 hover:text-white transition-all"><Icons.ExternalLink size={14} /></a>
                                 </td>
                               </tr>
                             ))}

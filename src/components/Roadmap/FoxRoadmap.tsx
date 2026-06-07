@@ -355,12 +355,13 @@ const FoxRoadmap: React.FC<FoxRoadmapProps> = ({
               const isLocked = m.status === 'LOCKED';
               const isCompleted = m.status === 'COMPLETED';
               const isReady = m.status === 'READY';
+              const isRevision = m.isRevision === true;
 
               return (
                 <div key={m.id} className={`flex w-full items-center ${isEven ? 'justify-start' : 'justify-end'} relative`}>
                   
                   {/* Lateral Connector */}
-                  <div className={`absolute top-1/2 h-0.5 bg-orange-500/20 w-12 ${isEven ? 'left-1/2' : 'right-1/2'}`} />
+                  <div className={`absolute top-1/2 h-0.5 ${isRevision ? 'bg-blue-500/30' : 'bg-orange-500/20'} w-12 ${isEven ? 'left-1/2' : 'right-1/2'}`} />
 
                   <motion.button
                     whileHover={!isLocked ? { scale: 1.1, y: -5 } : {}}
@@ -378,16 +379,20 @@ const FoxRoadmap: React.FC<FoxRoadmapProps> = ({
                       }
                     }}
                     className={`relative w-24 h-24 rounded-[2rem] flex items-center justify-center border-4 transition-all duration-500 ${
+                      isRevision && isCompleted ? 'bg-blue-500 border-blue-500 shadow-[0_0_30px_rgba(59,130,246,0.6)] text-white' :
+                      isRevision && isReady ? 'bg-black border-blue-500 shadow-[0_0_20px_rgba(59,130,246,0.4)] text-blue-500 animate-pulse' :
                       isCompleted ? 'bg-orange-500 border-orange-500 shadow-[0_0_30px_rgba(255,126,6,0.6)] text-white' :
                       isReady ? 'bg-black border-orange-500 shadow-[0_0_20px_rgba(255,126,6,0.3)] text-orange-500 animate-pulse' :
                       'bg-white/5 border-white/10 text-white/20 grayscale'
                     }`}
                   >
                     <div className="absolute -top-12 left-1/2 -translate-x-1/2 whitespace-nowrap">
-                       <span className={`text-[10px] font-black uppercase tracking-widest ${isLocked ? 'opacity-20' : 'opacity-60'}`}>{m.bloom_level} Step</span>
+                       <span className={`text-[10px] font-black uppercase tracking-widest ${isLocked ? 'opacity-20' : 'opacity-60'}`}>
+                         {isRevision ? '🔄 Review' : `${m.bloom_level} Step`}
+                       </span>
                     </div>
                     
-                    {isCompleted ? <Icons.Check size={32} /> : isLocked ? <Icons.Lock size={24} /> : <Icons.Flame size={32} />}
+                    {isCompleted ? <Icons.Check size={32} /> : isLocked ? <Icons.Lock size={24} /> : isRevision ? <Icons.RefreshCw size={32} /> : <Icons.Flame size={32} />}
                     
                     <div className={`absolute -bottom-16 left-1/2 -translate-x-1/2 text-center w-48 ${isLocked ? 'opacity-10' : 'opacity-100'}`}>
                        <h4 className="font-black text-sm">{m.title}</h4>

@@ -13,6 +13,7 @@ export interface RoadmapModule {
   status: ModuleStatus;
   description: string;
   dr_fox_insight: string;
+  isRevision?: boolean; // Mark revision topics differently
 }
 
 export interface Roadmap {
@@ -116,4 +117,62 @@ export const updateRoadmapProgress = (roadmap: Roadmap, completedId: string): Ro
   });
 
   return { ...roadmap, modules: newModules };
+};
+
+/**
+ * Inject revision topics into the roadmap before new learning content.
+ * Topics needing review appear first as advisory recommendations, not blockers.
+ * Learners can still progress to new topics if they choose.
+ * 
+ * @param roadmap - The generated learning roadmap
+ * @param topicsNeedingReview - Array of topic names from reviewRecommendationService.getTopicsNeedingReview()
+ * @returns Updated roadmap with revision modules prepended
+ */
+export const injectRevisionTopics = (roadmap: Roadmap, topicsNeedingReview: string[]): Roadmap => {
+  if (topicsNeedingReview.length === 0) {
+    return roadmap;
+  }
+
+  // Create revision modules
+  const revisionModules: RoadmapModule[] = topicsNeedingReview.map((topicName, idx) => ({
+    id: `revision-${topicName}-${Date.now()}`,
+    title: `Review: ${topicName}`,
+    bloom_level: 'L2', // Revision typically focuses on understanding/application, not recall
+    learning_focus: ['Review', 'Reinforcement'],
+    content_types: ['Recap', 'Practice', 'Q&A'],
+    estimated_time_minutes: 10,
+    status: 'READY' as const, // Not blocking - learners can choose to skip
+    description: `Quick review of ${topicName} concepts. Your knowledge here is at risk - a brief refresh helps fight forgetting.`,
+    dr_fox_insight: "A quick review now saves deep regret later. Every touchpoint strengthens your memory.",
+    isRevision: true
+  }));
+
+  // Adjust status: only first module is READY, others are LOCKED (can be unlocked after first review)
+  if (revisionModules.length > 0) {
+    revisionModules[0].status = 'READY';
+    for (let i = 1; i < revisionModules.length; i++) {
+      revisionModules[i].status = 'LOCKED';
+    }
+  }
+
+  // Prepend revision modules to existing modules, but keep first learning module as READY
+  const updatedModules = [
+    ...revisionModules,
+    ...roadmap.modules.map((m, idx) => ({
+      ...m,
+      status: idx > 0 ? m.status : 'LOCKED' as const // Lock original first module since revisions are first now
+    }))
+  ];
+
+  // Update mentor message if revisions exist
+  const updatedMentorMessage = revisionModules.length > 0
+    ? `Welcome back! I've noticed some topics are getting a bit hazy. Let's do a quick review first, then we'll continue your learning journey specifically designed for your ${roadmap.mentor_message.match(/your (\w+) profile/) ? roadmap.mentor_message.match(/your (\w+) profile/)[1] : 'personalized'} profile.`
+    : roadmap.mentor_message;
+
+  return {
+    ...roadmap,
+    mentor_message: updatedMentorMessage,
+    roadmap_theme: revisionModules.length > 0 ? "Review & Refresh Journey" : roadmap.roadmap_theme,
+    modules: updatedModules
+  };
 };

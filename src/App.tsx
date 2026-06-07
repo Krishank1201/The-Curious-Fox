@@ -11,8 +11,10 @@ import QuizPlatform from './components/QuizPlatform';
 import RewardsPage from './components/RewardsPage';
 import AssessmentFlow from './components/Assessment/AssessmentFlow';
 import ChatPage from './pages/ChatPage';
+import LearnerProfile from './components/LearnerProfile';
 import { AnimatePresence } from 'framer-motion';
 import { initializeUserPoints, getStoredUser } from './services/pointsManager';
+import learnerStateService from './services/learnerStateService';
 
 const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -24,6 +26,28 @@ const App: React.FC = () => {
     if (savedUser) {
       const userWithPoints = initializeUserPoints(savedUser);
       setUser(userWithPoints);
+      // Initialize LSV for existing user (use assessment as prior if present)
+      try {
+        const prior: Record<string, number> | undefined = userWithPoints.assessmentResult ? (() => {
+          const scores = userWithPoints.assessmentResult!.scores || {};
+          const map = (k: string) => (scores[k as any] ?? 0);
+          // map -5..5 to 0..100
+          const scale = (v: number) => Math.round(((v + 5) / 10) * 100);
+          return {
+            ConceptualUnderstanding: scale(map('understanding')),
+            PracticalApplication: scale(map('processing')),
+            VisualAffinity: scale(map('perception')),
+            SelfLearningAbility: 50,
+            LearningPace: scale(map('processing')),
+            Engagement: 50,
+            MetacognitiveAccuracy: 50,
+            Proactivity: 50,
+          } as Record<string, number>;
+        })() : undefined;
+        learnerStateService.initLearner(userWithPoints.usn || userWithPoints.email, prior);
+      } catch (e) {
+        console.error('LSV init error', e);
+      }
     }
   }, []);
 
@@ -31,6 +55,7 @@ const App: React.FC = () => {
     const userWithPoints = initializeUserPoints(userData);
     setUser(userWithPoints);
     localStorage.setItem('curious_fox_user', JSON.stringify(userWithPoints));
+    try { learnerStateService.initLearner(userWithPoints.usn || userWithPoints.email); } catch (e) {}
   };
 
   const handleLogout = () => {
@@ -46,6 +71,22 @@ const App: React.FC = () => {
       const updatedUser = { ...user, assessmentResult: result };
       setUser(updatedUser);
       localStorage.setItem('curious_fox_user', JSON.stringify(updatedUser));
+      try {
+        // Re-init learner with assessment as prior (one-time)
+        const scores = result.scores || {};
+        const scale = (v: number) => Math.round(((v + 5) / 10) * 100);
+        const prior = {
+          ConceptualUnderstanding: scale(scores['understanding'] ?? 0),
+          PracticalApplication: scale(scores['processing'] ?? 0),
+          VisualAffinity: scale(scores['perception'] ?? 0),
+          SelfLearningAbility: 50,
+          LearningPace: scale(scores['processing'] ?? 0),
+          Engagement: 50,
+          MetacognitiveAccuracy: 50,
+          Proactivity: 50,
+        } as Record<string, number>;
+        learnerStateService.initLearner(updatedUser.usn || updatedUser.email, prior);
+      } catch (e) { console.error('LSV init on assessment error', e); }
     }
   };
 
@@ -107,6 +148,10 @@ const App: React.FC = () => {
               <Route 
                 path="/chat" 
                 element={user ? <ChatPage isDarkMode={isDarkMode} /> : <Navigate to="/auth" />} 
+              />
+              <Route
+                path="/profile"
+                element={user ? <LearnerProfile userId={user.usn || user.email} /> : <Navigate to="/auth" />}
               />
             </Routes>
           </AnimatePresence>

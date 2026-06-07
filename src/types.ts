@@ -150,3 +150,77 @@ export interface QuizQuestion {
 // Coding Lab Interfaces
 export type LabMode = 'learn' | 'practice' | 'test';
 export type PracticeType = 'dependent' | 'independent';
+
+// Learner State Vector (LSV) types
+export type LsvDimension =
+  | 'ConceptualUnderstanding'
+  | 'PracticalApplication'
+  | 'VisualAffinity'
+  | 'SelfLearningAbility'
+  | 'LearningPace'
+  | 'Engagement'
+  | 'MetacognitiveAccuracy'
+  | 'Proactivity';
+
+export interface LsvMetric {
+  value: number; // 0-100
+  confidence: number; // 0-1
+  evidenceCount: number;
+  lastUpdated: number; // epoch ms
+}
+
+export interface LearnerStateVector {
+  userId: string;
+  dimensions: Record<LsvDimension, LsvMetric>;
+  initializedWithSilverman?: boolean;
+  createdAt: number;
+  lastUpdated: number;
+}
+
+export interface LearnerEvent {
+  eventType: string;
+  timestamp: number;
+  topicId?: string;
+  evidenceWeight?: number; // 0-100 suggested magnitude
+  metadata?: Record<string, any>;
+}
+
+export interface EvidenceMappingEntry {
+  eventType: string;
+  impacts: Array<{
+    dimension: LsvDimension;
+    weight: number; // -1.0 .. 1.0 multiplier
+  }>;
+}
+
+// Knowledge State types
+export interface KnowledgeStateEntry {
+  topicId: string;
+  masteryScore: number; // 0-100, initial learning level
+  bloomLevel: BloomLevel; // L1-L6, learning stage
+  confidenceScore: number; // 0-1, reliability of knowledge
+  revisionCount: number; // total practice/revision attempts
+  reviewRequired: boolean; // true if retention < 50%
+  forgettingRisk: number; // 0-1, daily forgetting speed
+  lastUpdated: number; // timestamp of last state change
+  lastActivityDate: number; // timestamp of last quiz/practice/test
+  retentionScore: number; // 0-100, current memory retention
+  nextRevisionDate: number; // timestamp when review recommended
+  revisionAttempts: number; // how many times reviewed/revisited
+  decayFactor: number; // individual decay coefficient (λ)
+  retentionBand?: 'Excellent' | 'Strong' | 'Stable' | 'At Risk' | 'Critical'; // visual band
+  status?: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'MASTERED' | 'FAILED_VALIDATION';
+  validationConfidence?: number; // 0-1
+}
+
+export interface KnowledgeStateMap {
+  [topicId: string]: KnowledgeStateEntry;
+}
+
+export interface KnowledgeEvent {
+  eventType: string;
+  timestamp: number;
+  topicId: string;
+  evidenceWeight?: number; // 0-100
+  metadata?: Record<string, any>;
+}

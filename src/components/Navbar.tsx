@@ -51,6 +51,14 @@ const Navbar: React.FC<NavbarProps> = ({ user, onLogout, isDarkMode, toggleTheme
 
           {user && (
             <div className="flex items-center gap-3">
+              {/* Profile Button */}
+              <button
+                onClick={() => navigate('/profile')}
+                className={`p-2 rounded-full transition-colors ${isDarkMode ? 'hover:bg-white/10' : 'hover:bg-orange-100'}`}
+                title="My Profile"
+              >
+                <GraduationCap className="w-5 h-5" />
+              </button>
               {/* Rewards Button */}
               <button
                 onClick={() => navigate('/rewards')}
