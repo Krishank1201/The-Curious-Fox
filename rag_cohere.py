@@ -152,10 +152,12 @@ Examples of good follow-ups after learning about one concept:
 - "That's cool! But why can't we just skip that step?"
 - "Hmm, so what would go wrong if we used the wrong one?"
 """
-        user_prompt = f"""{history_str}
+        # Include RAG context so Baby Fox asks topic-relevant questions
+        context_section = f"\n\n### Reference Material (use this to ask relevant questions):\n{context}" if context else ""
+        user_prompt = f"""{history_str}{context_section}
 The student just said: "{request.query}"
 
-Based on the conversation so far, ask a **new** naive question that explores a different aspect of the topic.
+Based on the conversation so far and the reference material, ask a **new** naive question that explores a different aspect of the topic.
 Do not repeat any previous question.
 Keep it very short (1-2 sentences). Be curious and playful."""
     else:  # dr_fox
@@ -206,6 +208,97 @@ Provide a detailed and thorough answer based on your knowledge of Data Science a
         answer=groq_response.choices[0].message.content,
         sources=sources[:5]
     )
+
+
+class SummaryRequest(BaseModel):
+    conversation_history: List[str] = []
+    topic: str = ""
+
+class SummaryResponse(BaseModel):
+    summary: str
+    score: int  # 0-100 understanding score
+    strengths: List[str]
+    improvements: List[str]
+
+@app.post("/rag/baby-fox-summary")
+async def baby_fox_summary(request: SummaryRequest):
+    """Generate a summary of the student's understanding after Baby Fox Q&A rounds."""
+    if not request.conversation_history:
+        return SummaryResponse(
+            summary="No conversation to summarize yet!",
+            score=0,
+            strengths=[],
+            improvements=[]
+        )
+
+    history_str = "\n".join(request.conversation_history)
+
+    system_prompt = """You are an expert educational evaluator. Analyze the following conversation between a student and Baby Fox (a curious young learner).
+Baby Fox asked questions and the student answered them. Evaluate how well the student understood and explained the topic.
+
+You MUST respond in EXACTLY this JSON format (no extra text, no markdown):
+{
+  "summary": "A 2-3 sentence overall assessment of the student's understanding",
+  "score": <number 0-100>,
+  "strengths": ["strength 1", "strength 2", "strength 3"],
+  "improvements": ["area to improve 1", "area to improve 2"]
+}
+
+Scoring guide:
+- 90-100: Excellent - explained concepts clearly with examples and depth
+- 70-89: Good - solid understanding, minor gaps
+- 50-69: Fair - basic understanding but missing key details
+- 30-49: Needs work - significant misconceptions or very vague answers
+- 0-29: Just starting - minimal engagement or mostly incorrect"""
+
+    user_prompt = f"""### Baby Fox Q&A Session:
+{history_str}
+
+Evaluate the student's responses and provide your assessment in the exact JSON format specified."""
+
+    try:
+        groq_response = groq_client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            temperature=0.3,
+            max_tokens=800
+        )
+
+        import json
+        raw = groq_response.choices[0].message.content.strip()
+        # Try to extract JSON from the response
+        try:
+            # Handle case where LLM wraps in markdown code block
+            if raw.startswith("```"):
+                raw = raw.split("```")[1]
+                if raw.startswith("json"):
+                    raw = raw[4:]
+                raw = raw.strip()
+            result = json.loads(raw)
+            return SummaryResponse(
+                summary=result.get("summary", "Great effort!"),
+                score=min(100, max(0, int(result.get("score", 50)))),
+                strengths=result.get("strengths", [])[:5],
+                improvements=result.get("improvements", [])[:5]
+            )
+        except (json.JSONDecodeError, ValueError):
+            return SummaryResponse(
+                summary=raw[:300] if raw else "Good effort! Keep practicing.",
+                score=50,
+                strengths=["Engaged with Baby Fox"],
+                improvements=["Try explaining concepts in more detail"]
+            )
+    except Exception as e:
+        print(f"Summary generation error: {e}")
+        return SummaryResponse(
+            summary="Great job teaching Baby Fox! Keep it up! 🦊",
+            score=60,
+            strengths=["Participated in the Q&A session"],
+            improvements=["Try providing more detailed explanations"]
+        )
 
 
 @app.get("/rag/health")

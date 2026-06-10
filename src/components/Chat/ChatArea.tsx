@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Send } from 'lucide-react';
+import { Send, Loader2 } from 'lucide-react';
 import MessageBubble from './MessageBubble';
 import ModeToggle from './ModeToggle';
+import BabyFoxSummary from './BabyFoxSummary';
 import LoadingSpinner from '../common/LoadingSpinner';
 import { Message } from '../../services/chatApi';
 
@@ -12,6 +13,15 @@ interface ChatAreaProps {
   onSendMessage: (content: string) => Promise<void>;
   isLoading: boolean;
   isDarkMode: boolean;
+  summaryData?: {
+    summary: string;
+    score: number;
+    strengths: string[];
+    improvements: string[];
+    round: number;
+  } | null;
+  onDismissSummary?: () => void;
+  isSummaryLoading?: boolean;
 }
 
 const ChatArea: React.FC<ChatAreaProps> = ({
@@ -21,6 +31,9 @@ const ChatArea: React.FC<ChatAreaProps> = ({
   onSendMessage,
   isLoading,
   isDarkMode,
+  summaryData,
+  onDismissSummary,
+  isSummaryLoading,
 }) => {
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -28,7 +41,7 @@ const ChatArea: React.FC<ChatAreaProps> = ({
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, summaryData]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,7 +77,7 @@ const ChatArea: React.FC<ChatAreaProps> = ({
               <p className="text-sm">
                 {mode === 'dr_fox'
                   ? 'Ask me anything about your subjects — I\'ll find the answer from your knowledge base.'
-                  : 'Teach me! I\'m a curious baby fox who learns by asking you questions.'}
+                  : 'Teach me! I\'m a curious baby fox who learns by asking you questions. After 5 rounds, I\'ll show you how well you did! 🌟'}
               </p>
             </div>
           </div>
@@ -74,6 +87,30 @@ const ChatArea: React.FC<ChatAreaProps> = ({
             <MessageBubble key={msg.id} role={msg.role} content={msg.content} sources={msg.sources} isDarkMode={isDarkMode} />
           ))
         )}
+
+        {/* Baby Fox Summary Loading */}
+        {isSummaryLoading && (
+          <div className="flex items-center justify-center gap-2 py-3 opacity-70">
+            <Loader2 size={16} className="animate-spin" style={{ color: '#f59e0b' }} />
+            <span className="text-xs font-medium" style={{ color: '#f59e0b' }}>
+              🐣 Baby Fox is preparing your summary...
+            </span>
+          </div>
+        )}
+
+        {/* Baby Fox Summary Card */}
+        {summaryData && onDismissSummary && (
+          <BabyFoxSummary
+            summary={summaryData.summary}
+            score={summaryData.score}
+            strengths={summaryData.strengths}
+            improvements={summaryData.improvements}
+            roundNumber={summaryData.round}
+            onDismiss={onDismissSummary}
+            isDarkMode={isDarkMode}
+          />
+        )}
+
         {isLoading && <LoadingSpinner />}
         <div ref={messagesEndRef} />
       </div>
@@ -84,7 +121,7 @@ const ChatArea: React.FC<ChatAreaProps> = ({
             value={input}
             onChange={(e) => { setInput(e.target.value); adjustHeight(); }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSubmit(e); } }}
-            placeholder="Ask Dr. Fox anything..."
+            placeholder={mode === 'dr_fox' ? 'Ask Dr. Fox anything...' : 'Answer Baby Fox\'s question...'}
             rows={1}
             className={`flex-1 px-4 py-3 rounded-2xl resize-none outline-none transition-all ${
               isDarkMode ? 'bg-white/5 border-white/10 focus:border-orange-500' : 'bg-orange-50 border-orange-200 focus:border-orange-500'

@@ -8,9 +8,11 @@ interface ChatPageProps {
   isDarkMode: boolean;
 }
 
-const RAG_URL = 'http://localhost:8000/rag/generate';
-const RAG_UPLOAD_URL = 'http://localhost:8000/rag/upload';
+const RAG_URL = 'http://localhost:5002/rag/generate';
+const RAG_UPLOAD_URL = 'http://localhost:5002/rag/upload';
+const RAG_SUMMARY_URL = 'http://localhost:5002/rag/baby-fox-summary';
 const SESSION_ID = `session-${Date.now()}`;
+const SUMMARY_INTERVAL = 5; // Show summary every N baby fox exchanges
 
 const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   const [chats, setChats] = useState<Chat[]>([]);
@@ -21,6 +23,12 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   const [mode, setMode] = useState<'dr_fox' | 'baby_fox'>('dr_fox');
   const [backendAvailable, setBackendAvailable] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Baby Fox summary tracking
+  const [babyFoxExchanges, setBabyFoxExchanges] = useState(0);
+  const [summaryData, setSummaryData] = useState<{
+    summary: string; score: number; strengths: string[]; improvements: string[]; round: number;
+  } | null>(null);
+  const [isSummaryLoading, setIsSummaryLoading] = useState(false);
   // For direct mode: keep local message history when Supabase backend is unavailable
   const localIdCounter = useRef(0);
 
@@ -90,6 +98,8 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
       setMessages([]);
       setSources([]);
       setError(null);
+      setBabyFoxExchanges(0);
+      setSummaryData(null);
       return;
     }
     try {
@@ -98,6 +108,8 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
       setCurrentChatId(newChat.id);
       setMessages([]);
       setSources([]);
+      setBabyFoxExchanges(0);
+      setSummaryData(null);
     } catch (err) {
       console.error('Failed to create chat', err);
       setError('Failed to create chat. Check your connection.');
@@ -173,6 +185,17 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
         };
         setMessages(prev => [...prev, assistantMsg]);
       }
+
+      // Track Baby Fox exchanges and trigger summary after every SUMMARY_INTERVAL
+      // This runs for BOTH backend and direct RAG modes
+      if (mode === 'baby_fox') {
+        const newCount = babyFoxExchanges + 1;
+        setBabyFoxExchanges(newCount);
+        if (newCount > 0 && newCount % SUMMARY_INTERVAL === 0) {
+          // Small delay to let messages state update
+          setTimeout(() => fetchBabyFoxSummary(newCount), 500);
+        }
+      }
     } catch (err: any) {
       console.error('Failed to send message:', err);
       // Show error as assistant message so user sees it
@@ -187,6 +210,44 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const fetchBabyFoxSummary = async (exchangeCount: number) => {
+    setIsSummaryLoading(true);
+    try {
+      // Get latest messages - use a ref-like approach to avoid stale closures
+      let currentMessages: Message[] = [];
+      setMessages(prev => { currentMessages = prev; return prev; });
+      const allMessages = currentMessages.slice(-SUMMARY_INTERVAL * 2).map(m =>
+        `${m.role === 'user' ? 'Student' : 'Baby Fox'}: ${m.content}`
+      );
+      const response = await fetch(RAG_SUMMARY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          conversation_history: allMessages,
+          topic: '',
+        }),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setSummaryData({
+          summary: data.summary,
+          score: data.score,
+          strengths: data.strengths || [],
+          improvements: data.improvements || [],
+          round: Math.floor(exchangeCount / SUMMARY_INTERVAL),
+        });
+      }
+    } catch (err) {
+      console.error('Failed to fetch Baby Fox summary:', err);
+    } finally {
+      setIsSummaryLoading(false);
+    }
+  };
+
+  const handleDismissSummary = () => {
+    setSummaryData(null);
   };
 
   const handleToggleMode = async () => {
@@ -267,6 +328,9 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
         onSendMessage={handleSendMessage}
         isLoading={isLoading}
         isDarkMode={isDarkMode}
+        summaryData={summaryData}
+        onDismissSummary={handleDismissSummary}
+        isSummaryLoading={isSummaryLoading}
       />
       <SourceManager
         chatId={currentChatId || ''}
