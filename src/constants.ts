@@ -42,21 +42,39 @@ export const SUBJECTS: Subject[] = [
     name: 'Computer Networks',
     credits: 3,
     icon: 'Network',
-    modules: []
+    modules: [
+      { id: 'cn-m1', name: 'Module 1: Introduction to Computer Networks', order: 1 },
+      { id: 'cn-m2', name: 'Module 2: Data Link Layer & MAC Protocols', order: 2 },
+      { id: 'cn-m3', name: 'Module 3: Network Layer & Routing', order: 3 },
+      { id: 'cn-m4', name: 'Module 4: Transport Layer Protocols', order: 4 },
+      { id: 'cn-m5', name: 'Module 5: Application Layer & Security', order: 5 },
+    ]
   },
   {
     id: 'iot',
     name: 'Internet of Things',
     credits: 3,
     icon: 'Radio',
-    modules: []
+    modules: [
+      { id: 'iot-m1', name: 'Module 1: Introduction to IoT Architecture', order: 1 },
+      { id: 'iot-m2', name: 'Module 2: Sensors, Actuators & Hardware Platforms', order: 2 },
+      { id: 'iot-m3', name: 'Module 3: IoT Connectivity & Protocols', order: 3 },
+      { id: 'iot-m4', name: 'Module 4: IoT Data Cloud Integration', order: 4 },
+      { id: 'iot-m5', name: 'Module 5: IoT Security & Smart Applications', order: 5 },
+    ]
   },
   {
     id: 'calc',
     name: 'Calculus',
     credits: 2,
     icon: 'Calculator',
-    modules: []
+    modules: [
+      { id: 'calc-m1', name: 'Module 1: Limits, Continuity & Single-Variable Calculus', order: 1 },
+      { id: 'calc-m2', name: 'Module 2: Infinite Sequences & Series', order: 2 },
+      { id: 'calc-m3', name: 'Module 3: Multivariable Calculus & Partial Derivatives', order: 3 },
+      { id: 'calc-m4', name: 'Module 4: Multiple Integrals & Coordinate Systems', order: 4 },
+      { id: 'calc-m5', name: 'Module 5: Vector Calculus & Field Theorems', order: 5 },
+    ]
   }
 ];
 

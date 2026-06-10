@@ -12,6 +12,7 @@
     body {
       font-family: 'Plus Jakarta Sans', sans-serif;
       overflow-x: hidden;
+      transition: background-color 0.5s ease, color 0.5s ease;
     }
 
     ::-webkit-scrollbar {
@@ -32,17 +33,125 @@
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       border: 1px solid rgba(255, 255, 255, 0.1);
-      transition: background 0.3s, border 0.3s, box-shadow 0.3s;
-    }
-
-    .bg-slate-50 .glass-card {
-      background: rgba(255, 255, 255, 0.7);
-      border: 1px solid rgba(255, 126, 6, 0.2);
-      box-shadow: 0 4px 30px rgba(0, 0, 0, 0.02);
+      transition: background 0.3s, border 0.3s, box-shadow 0.3s, transform 0.2s;
     }
 
     .orange-glow {
       box-shadow: 0 0 20px rgba(255, 126, 6, 0.3);
+    }
+
+    /* ========================================================
+       PREMIUM LIGHT THEME STYLING OVERRIDES (bg-slate-50)
+       ======================================================== */
+
+    .bg-slate-50 {
+      background: linear-gradient(135deg, #fdf8f5 0%, #ffffff 50%, #f4f6fc 100%) !important;
+      color: #1e293b !important; /* Deep Slate */
+    }
+
+    /* Glass Cards in Light Theme */
+    .bg-slate-50 .glass-card {
+      background: rgba(255, 255, 255, 0.8) !important;
+      backdrop-filter: blur(20px) !important;
+      -webkit-backdrop-filter: blur(20px) !important;
+      border: 1px solid rgba(255, 126, 6, 0.15) !important;
+      box-shadow: 
+        0 10px 30px -10px rgba(255, 126, 6, 0.06),
+        0 1px 3px rgba(0, 0, 0, 0.01) !important;
+    }
+
+    .bg-slate-50 .glass-card:hover {
+      border: 1px solid rgba(255, 126, 6, 0.28) !important;
+      box-shadow: 
+        0 15px 35px -8px rgba(255, 126, 6, 0.1),
+        0 3px 6px rgba(0, 0, 0, 0.02) !important;
+    }
+
+    /* Headings */
+    .bg-slate-50 h1, .bg-slate-50 h2, .bg-slate-50 h3, .bg-slate-50 h4, .bg-slate-50 h5 {
+      color: #0f172a !important; /* Very dark slate for crisp text */
+      letter-spacing: -0.02em !important;
+    }
+
+    /* Scrollbars in Light Theme */
+    .bg-slate-50 ::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.01) !important;
+    }
+
+    .bg-slate-50 ::-webkit-scrollbar-thumb {
+      background: rgba(255, 126, 6, 0.4) !important;
+      border: 2px solid #ffffff !important;
+    }
+
+    .bg-slate-50 ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 126, 6, 0.6) !important;
+    }
+
+    /* Input overrides for high contrast and elegant borders */
+    .bg-slate-50 input, .bg-slate-50 select, .bg-slate-50 textarea {
+      background-color: rgba(255, 255, 255, 0.95) !important;
+      border-color: rgba(255, 126, 6, 0.2) !important;
+      color: #0f172a !important;
+    }
+
+    .bg-slate-50 input:focus, .bg-slate-50 select:focus, .bg-slate-50 textarea:focus {
+      border-color: #FF7E06 !important;
+      box-shadow: 0 0 0 3px rgba(255, 126, 6, 0.1) !important;
+    }
+
+    /* Dynamic element overrides for beautiful white theme values */
+    .bg-slate-50 .bg-white\/5 {
+      background-color: rgba(0, 0, 0, 0.02) !important;
+    }
+
+    .bg-slate-50 .border-white\/10 {
+      border-color: rgba(255, 126, 6, 0.15) !important;
+    }
+
+    .bg-slate-50 .text-white {
+      color: #1e293b !important;
+    }
+
+    .bg-slate-50 .text-white\/80 {
+      color: #334155 !important;
+    }
+
+    .bg-slate-50 .text-white\/60 {
+      color: #475569 !important;
+    }
+
+    .bg-slate-50 .text-white\/40 {
+      color: #64748b !important;
+    }
+
+    /* Specific adjustments to dashboard sections in Light Theme */
+    .bg-slate-50 .hover\:bg-white\/5:hover {
+      background-color: rgba(255, 126, 6, 0.05) !important;
+    }
+
+    .bg-slate-50 .bg-orange-500\/10 {
+      background-color: rgba(255, 126, 6, 0.08) !important;
+      color: #ea580c !important;
+    }
+
+    .bg-slate-50 .bg-emerald-500\/10 {
+      background-color: rgba(16, 185, 129, 0.08) !important;
+      color: #059669 !important;
+    }
+
+    .bg-slate-50 .bg-indigo-500\/10 {
+      background-color: rgba(99, 102, 241, 0.08) !important;
+      color: #4f46e5 !important;
+    }
+
+    .bg-slate-50 .bg-rose-500\/10 {
+      background-color: rgba(244, 63, 94, 0.08) !important;
+      color: #e11d48 !important;
+    }
+
+    .bg-slate-50 .bg-red-500\/10 {
+      background-color: rgba(239, 68, 68, 0.08) !important;
+      color: #dc2626 !important;
     }
   </style>
   <script type="importmap">

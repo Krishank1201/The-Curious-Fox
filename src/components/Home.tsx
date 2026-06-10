@@ -30,7 +30,7 @@ const Home: React.FC<HomeProps> = ({ isDarkMode, user: propUser }) => {
   return (
     <div className="space-y-12">
       {/* Hero Header */}
-      <section className="relative h-72 md:h-96 rounded-[3rem] overflow-hidden group shadow-2xl">
+      <section className="relative min-h-[24rem] md:h-96 rounded-[3rem] overflow-hidden group shadow-2xl flex items-center">
         <motion.img 
           initial={{ scale: 1.1 }}
           animate={{ scale: 1 }}
@@ -38,43 +38,55 @@ const Home: React.FC<HomeProps> = ({ isDarkMode, user: propUser }) => {
           src={MASCOT_IMAGE}
           className="absolute inset-0 w-full h-full object-cover"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-orange-600/90 via-orange-600/50 to-transparent flex items-center px-8 md:px-16">
-          <div className="max-w-2xl">
-            <motion.div
-              initial={{ x: -30, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-            >
-              <h1 className="text-5xl md:text-7xl font-black text-white mb-6 leading-none tracking-tighter">
-                Curious Fox <br/> <span className="text-orange-200">Academy</span>
-              </h1>
-              
-              {!hasAssessment ? (
-                <div className="bg-white/10 backdrop-blur-md p-6 rounded-3xl border border-white/20 mb-8 max-w-md">
-                   <p className="text-orange-50 font-bold mb-4">You haven't completed your learning assessment yet. Unlock your potential now!</p>
-                   <button 
-                    onClick={() => navigate('/assessment')}
-                    className="w-full px-8 py-4 bg-orange-500 text-white rounded-2xl font-black shadow-xl hover:bg-orange-600 transition-all flex items-center justify-center gap-3 active:scale-95"
-                  >
-                    <Icons.Zap /> Start Your Assessment
-                  </button>
-                </div>
-              ) : (
-                <div className="flex flex-col md:flex-row gap-4 mb-8">
-                  <button 
-                    onClick={() => navigate('/assessment')}
-                    className="px-10 py-4 bg-white text-orange-600 rounded-2xl font-black shadow-2xl hover:bg-orange-100 transition-all flex items-center gap-2"
-                  >
-                    <Icons.BrainCircuit /> View Learning Profile
-                  </button>
-                  <button 
-                    onClick={() => navigate('/quiz')}
-                    className="px-10 py-4 bg-orange-500/80 backdrop-blur-md text-white border border-white/20 rounded-2xl font-black shadow-2xl hover:bg-orange-500 transition-all flex items-center gap-2"
-                  >
-                    <Icons.PlayCircle /> Jump Into Quiz
-                  </button>
-                </div>
-              )}
-            </motion.div>
+        <div className="absolute inset-0 bg-gradient-to-r from-orange-600/95 via-orange-600/80 to-orange-600/40 md:to-transparent flex items-center px-8 md:px-16 py-8 md:py-0">
+          <div className="w-full grid md:grid-cols-12 gap-8 items-center">
+            {/* Left Side: Heading */}
+            <div className="md:col-span-7">
+              <motion.div
+                initial={{ x: -30, opacity: 0 }}
+                animate={{ x: 0, opacity: 1 }}
+              >
+                <h1 className="text-5xl md:text-7xl font-black text-white leading-none tracking-tighter">
+                  Curious Fox <br/> <span className="text-orange-200">Academy</span>
+                </h1>
+              </motion.div>
+            </div>
+
+            {/* Right Side: Action Cards */}
+            <div className="md:col-span-5 flex md:justify-end">
+              <motion.div
+                initial={{ x: 30, opacity: 0 }}
+                animate={{ x: 0, opacity: 1 }}
+                className="w-full max-w-md"
+              >
+                {!hasAssessment ? (
+                  <div className="bg-white/10 backdrop-blur-md p-6 rounded-3xl border border-white/20 shadow-2xl">
+                     <p className="text-orange-50 font-bold mb-4 text-sm md:text-base">You haven't completed your learning assessment yet. Unlock your potential now!</p>
+                     <button 
+                      onClick={() => navigate('/assessment')}
+                      className="w-full px-8 py-4 bg-orange-500 text-white rounded-2xl font-black shadow-xl hover:bg-orange-600 transition-all flex items-center justify-center gap-3 active:scale-95 border border-white/15"
+                    >
+                      <Icons.Zap /> Start Your Assessment
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    <button 
+                      onClick={() => navigate('/assessment')}
+                      className="w-full px-6 py-3.5 bg-white text-orange-600 rounded-2xl font-black shadow-2xl hover:bg-orange-100 transition-all flex items-center justify-center gap-2 active:scale-95 border border-white/10"
+                    >
+                      <Icons.BrainCircuit /> View Learning Profile
+                    </button>
+                    <button 
+                      onClick={() => navigate('/quiz')}
+                      className="w-full px-6 py-3.5 bg-orange-500/80 backdrop-blur-md text-white border border-white/20 rounded-2xl font-black shadow-2xl hover:bg-orange-500 transition-all flex items-center justify-center gap-2 active:scale-95"
+                    >
+                      <Icons.PlayCircle /> Jump Into Quiz
+                    </button>
+                  </div>
+                )}
+              </motion.div>
+            </div>
           </div>
         </div>
       </section>

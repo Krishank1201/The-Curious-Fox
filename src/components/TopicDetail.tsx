@@ -214,18 +214,76 @@ const TopicDetail: React.FC<TopicDetailProps> = ({ isDarkMode, user, onUserUpdat
     }
   };
 
-  const analyzeWithDrFox = async (results: any, type: 'kmeans' | 'apriori' | 'pca') => {
+  const analyzeWithDrFox = async (
+    results: any,
+    type: 'kmeans' | 'apriori' | 'pca',
+    datasetName: string,
+    params: any
+  ) => {
     setIsAnalyzing(true);
     try {
       const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
       let prompt = "";
       
       if (type === 'kmeans') {
-        prompt = `You are Dr. Fox 🦊. Interpret these K-Means results: Inertia=${results.metrics.inertia.toFixed(2)}, Silhouette=${results.metrics.silhouette_score.toFixed(3)}. Provide 3 paragraphs of insights.`;
+        const datasetDesc = datasetName === 'custom' 
+          ? 'your uploaded custom dataset' 
+          : datasetName === 'iris' 
+            ? 'the Iris flower dataset (measuring sepal/petal dimensions)' 
+            : 'a synthetic blobs dataset (Gaussian point distributions)';
+
+        prompt = `You are Dr. Fox 🦊, a friendly, brilliant, and encouraging AI tutor.
+Interpret these K-Means clustering results:
+- Dataset: ${datasetDesc}
+- Parameter K (number of clusters): ${params.k}
+- Max Iterations: ${params.maxiter}
+- Inertia (Within-Cluster Sum of Squares): ${results.metrics.inertia.toFixed(2)} (lower means tighter clusters)
+- Silhouette Score: ${results.metrics.silhouette_score.toFixed(3)} (ranges from -1 to 1; >0.5 means solid clustering, ~0 means overlapping, <0 means misclustered)
+
+Write a 3-paragraph educational analysis:
+1. Explain how the dataset clustered under K=${params.k} and evaluate if K=${params.k} is a good fit based on the Silhouette Score and Inertia.
+2. Relate the findings specifically to the dataset category (${datasetDesc})—discussing what these groups would represent conceptually.
+3. Suggest concrete next steps or parameter modifications (like increasing/decreasing K, checking for outliers, or normalizing scaling) to get better clusters. Do not write generic statements; talk about the dataset and parameters specifically. Keep the tone insightful.`;
       } else if (type === 'apriori') {
-        prompt = `You are Dr. Fox 🦊. Interpret these Apriori results: Rules Found=${results.metrics.nrules}, Max Lift=${results.metrics.maxlift.toFixed(2)}. Discuss rule quality and suggest parameter tweaks. Use emojis.`;
+        const datasetDesc = datasetName === 'custom'
+          ? 'your custom transactional dataset'
+          : datasetName === 'grocery'
+            ? 'supermarket grocery transactions'
+            : datasetName === 'ecommerce'
+              ? 'online e-commerce shopping carts'
+              : 'bookstore reading purchase lists';
+
+        const topItems = results.vizdata.items?.slice(0, 3).map((it: any) => `${it.emoji || ''} ${it.name} (${it.count} sales)`).join(', ') || 'various items';
+
+        prompt = `You are Dr. Fox 🦊, an enthusiastic AI retail and market-basket analyst.
+Interpret these Apriori association rule mining results:
+- Dataset: ${datasetDesc}
+- Parameters: Min Support = ${params.support} (${params.support * 100}% threshold), Min Confidence = ${params.confidence} (${params.confidence * 100}% threshold)
+- Transactions Count: ${results.transactionsCount}
+- Top Frequent Items: ${topItems}
+- Rules Mined: ${results.metrics.nrules} rules
+- Maximum Lift: ${results.metrics.maxlift.toFixed(2)} (Lift > 1 indicates strong positive association, meaning items are bought together much more than random chance)
+
+Write a 3-paragraph educational analysis:
+1. Discuss the rule quality and association strength based on Rules Mined and Maximum Lift. Explain what Lift means for these rules.
+2. Relate the findings directly to the dataset context (${datasetDesc})—for example, if grocery, mention item relationships (like bread/milk/butter) and how retail managers use this for product placement.
+3. Recommend how the student should adjust the Support or Confidence parameters next to either find more niche rules (lower thresholds) or filter for only high-certainty rules (higher thresholds). Use emojis!`;
       } else {
-        prompt = `You are Dr. Fox 🦊. Interpret these PCA results: PC1 Variance=${(results.explained_variance[0]*100).toFixed(1)}%, Cumulative Variance=${(results.cumulative_variance[1]*100).toFixed(1)}%. Explain why dimensionality reduction is successful here.`;
+        const datasetDesc = datasetName === 'custom'
+          ? 'your uploaded custom multi-dimensional dataset'
+          : 'a 3D point cloud dataset rotated along a principal axis';
+
+        prompt = `You are Dr. Fox 🦊, a math-loving data scientist tutor.
+Interpret these Principal Component Analysis (PCA) results:
+- Dataset: ${datasetDesc}
+- PC1 Explained Variance: ${(results.explained_variance[0]*100).toFixed(1)}% (variance captured by the first component)
+- PC2 Explained Variance: ${(results.explained_variance[1]*100).toFixed(1)}%
+- Cumulative Variance (PC1 + PC2): ${(results.cumulative_variance[1]*100).toFixed(1)}% (aiming for >90% for high-fidelity projection)
+
+Write a 3-paragraph educational analysis:
+1. Discuss why dimensionality reduction was successful or unsuccessful here based on the Explained Variance metrics.
+2. Conceptually explain what PC1 and PC2 represent for this dataset (${datasetDesc}) and how projecting 3D/high-dimensional data onto 2D helps us visualize the underlying structure.
+3. Guide the student on how to interpret the PCA component loadings and what it suggests about the correlation between original features. Keep it clear and encouraging!`;
       }
 
       const response = await ai.models.generateContent({
@@ -257,7 +315,7 @@ const TopicDetail: React.FC<TopicDetailProps> = ({ isDarkMode, user, onUserUpdat
           metric: data.metrics.silhouette_score,
           time: new Date().toLocaleTimeString()
         }, ...prev]);
-        await analyzeWithDrFox(data, 'kmeans');
+        await analyzeWithDrFox(data, 'kmeans', kmeansParams.dataset, kmeansParams);
       } else if (topic.id === 'apriori') {
         const data = await runApriori(
           aprioriParams,
@@ -272,7 +330,7 @@ const TopicDetail: React.FC<TopicDetailProps> = ({ isDarkMode, user, onUserUpdat
           metric: data.metrics.nrules,
           time: new Date().toLocaleTimeString()
         }, ...prev]);
-        await analyzeWithDrFox(data, 'apriori');
+        await analyzeWithDrFox(data, 'apriori', aprioriParams.dataset, aprioriParams);
       } else if (topic.id === 'pca') {
         const data = await runPCA(
           { dataset: pcaDataset },
@@ -285,7 +343,7 @@ const TopicDetail: React.FC<TopicDetailProps> = ({ isDarkMode, user, onUserUpdat
           metric: data.explained_variance[0],
           time: new Date().toLocaleTimeString()
         }, ...prev]);
-        await analyzeWithDrFox(data, 'pca');
+        await analyzeWithDrFox(data, 'pca', pcaDataset, {});
       }
     } catch (err) {
       console.error(err);
