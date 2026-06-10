@@ -1,5 +1,6 @@
 require('dotenv').config();
 const { createClient } = require('@supabase/supabase-js');
+const WebSocket = require('ws');
 
 // Get values from environment variables (set in .env file)
 const SUPABASE_URL = process.env.SUPABASE_URL;
@@ -13,6 +14,8 @@ if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
 console.log('✅ Loading Supabase with URL:', SUPABASE_URL);
 console.log('✅ Service key exists:', !!SUPABASE_SERVICE_ROLE_KEY);
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+  realtime: { transport: WebSocket }
+});
 
 module.exports = { supabase };

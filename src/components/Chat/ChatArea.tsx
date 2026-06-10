@@ -50,17 +50,25 @@ const ChatArea: React.FC<ChatAreaProps> = ({
   return (
     <div className="flex-1 flex flex-col h-full">
       <div className="p-4 border-b border-inherit flex justify-between items-center">
-        <h2 className="text-lg font-bold">Dr. Fox Chat</h2>
+        <h2 className="text-lg font-bold">{mode === 'dr_fox' ? '🦊 Dr. Fox Chat' : '🐣 Baby Fox Chat'}</h2>
         <ModeToggle mode={mode} onToggle={onToggleMode} isDarkMode={isDarkMode} />
       </div>
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {messages.length === 0 ? (
           <div className="h-full flex items-center justify-center text-center opacity-50">
             <div>
-              <p className="text-lg font-bold mb-2">Welcome to Curious Fox</p>
-              <p className="text-sm">Ask Dr. Fox anything about your subjects or upload documents.</p>
+              <p className="text-4xl mb-4">{mode === 'dr_fox' ? '🦊' : '🐣'}</p>
+              <p className="text-lg font-bold mb-2">
+                {mode === 'dr_fox' ? 'Welcome to Dr. Fox' : 'Welcome to Baby Fox'}
+              </p>
+              <p className="text-sm">
+                {mode === 'dr_fox'
+                  ? 'Ask me anything about your subjects — I\'ll find the answer from your knowledge base.'
+                  : 'Teach me! I\'m a curious baby fox who learns by asking you questions.'}
+              </p>
             </div>
           </div>
+
         ) : (
           messages.map(msg => (
             <MessageBubble key={msg.id} role={msg.role} content={msg.content} sources={msg.sources} isDarkMode={isDarkMode} />

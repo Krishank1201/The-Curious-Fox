@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { chatApi, Chat, Message, UploadedSource } from '../services/chatApi';
 import Sidebar from '../components/Chat/Sidebar';
 import ChatArea from '../components/Chat/ChatArea';
@@ -8,6 +8,10 @@ interface ChatPageProps {
   isDarkMode: boolean;
 }
 
+const RAG_URL = 'http://localhost:8000/rag/generate';
+const RAG_UPLOAD_URL = 'http://localhost:8000/rag/upload';
+const SESSION_ID = `session-${Date.now()}`;
+
 const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   const [chats, setChats] = useState<Chat[]>([]);
   const [currentChatId, setCurrentChatId] = useState<string | null>(null);
@@ -15,6 +19,10 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   const [sources, setSources] = useState<UploadedSource[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [mode, setMode] = useState<'dr_fox' | 'baby_fox'>('dr_fox');
+  const [backendAvailable, setBackendAvailable] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  // For direct mode: keep local message history when Supabase backend is unavailable
+  const localIdCounter = useRef(0);
 
   // Load chats on mount
   useEffect(() => {
@@ -23,10 +31,9 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
 
   // Load messages & sources when chat changes
   useEffect(() => {
-    if (currentChatId) {
+    if (currentChatId && backendAvailable) {
       loadMessages(currentChatId);
       loadSources(currentChatId);
-      // Also sync mode from chat object
       const chat = chats.find(c => c.id === currentChatId);
       if (chat) setMode(chat.mode);
     }
@@ -36,15 +43,28 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
     try {
       const data = await chatApi.getChats();
       setChats(data);
+      setBackendAvailable(true);
       if (data.length > 0 && !currentChatId) {
         setCurrentChatId(data[0].id);
       }
     } catch (err) {
-      console.error('Failed to load chats', err);
+      console.warn('Backend unavailable, using direct RAG mode:', err);
+      setBackendAvailable(false);
+      // Create a local placeholder chat so the UI works
+      const localChat: Chat = {
+        id: 'local-chat',
+        title: 'Dr. Fox Chat',
+        mode: 'dr_fox',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      setChats([localChat]);
+      setCurrentChatId('local-chat');
     }
   };
 
   const loadMessages = async (chatId: string) => {
+    if (!backendAvailable) return;
     try {
       const data = await chatApi.getMessages(chatId);
       setMessages(data);
@@ -54,6 +74,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   };
 
   const loadSources = async (chatId: string) => {
+    if (!backendAvailable) return;
     try {
       const data = await chatApi.getUploadedSources(chatId);
       setSources(data);
@@ -63,6 +84,14 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   };
 
   const handleNewChat = async () => {
+    if (!backendAvailable) {
+      // Local mode: just reset messages
+      localIdCounter.current = 0;
+      setMessages([]);
+      setSources([]);
+      setError(null);
+      return;
+    }
     try {
       const newChat = await chatApi.createChat();
       setChats(prev => [newChat, ...prev]);
@@ -71,10 +100,12 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
       setSources([]);
     } catch (err) {
       console.error('Failed to create chat', err);
+      setError('Failed to create chat. Check your connection.');
     }
   };
 
   const handleDeleteChat = async (chatId: string) => {
+    if (!backendAvailable) return;
     try {
       await chatApi.deleteChat(chatId);
       setChats(prev => prev.filter(c => c.id !== chatId));
@@ -89,37 +120,117 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   };
 
   const handleSendMessage = async (content: string) => {
-    if (!currentChatId) return;
+    setError(null);
     setIsLoading(true);
+
+    // Add user message immediately (optimistic)
+    const userMsgId = `local-user-${++localIdCounter.current}`;
+    const userMsg: Message = {
+      id: userMsgId,
+      role: 'user',
+      content,
+      created_at: new Date().toISOString(),
+    };
+    setMessages(prev => [...prev, userMsg]);
+
     try {
-      const assistantMsg = await chatApi.sendMessage(currentChatId, content);
-      // Reload messages to get both user and assistant messages in correct order
-      await loadMessages(currentChatId);
-    } catch (err) {
-      console.error('Failed to send message', err);
+      if (backendAvailable && currentChatId && currentChatId !== 'local-chat') {
+        // Full flow: Express → Supabase → RAG
+        const assistantMsg = await chatApi.sendMessage(currentChatId, content);
+        await loadMessages(currentChatId);
+      } else {
+        // Direct RAG fallback: call Python backend directly
+        // Build conversation history for context
+        const conversationHistory = messages.slice(-6).map(m => 
+          `${m.role === 'user' ? 'Student' : (mode === 'baby_fox' ? 'Baby Fox' : 'Dr. Fox')}: ${m.content}`
+        );
+        conversationHistory.push(`Student: ${content}`);
+
+        const response = await fetch(RAG_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query: content,
+            limit: 10,
+            mode: mode,
+            context_texts: conversationHistory,
+            session_id: SESSION_ID,
+          }),
+        });
+
+        if (!response.ok) {
+          throw new Error(`RAG service returned ${response.status}`);
+        }
+
+        const data = await response.json();
+        const assistantMsgId = `local-asst-${++localIdCounter.current}`;
+        const assistantMsg: Message = {
+          id: assistantMsgId,
+          role: 'assistant',
+          content: data.answer || "I'm having trouble generating a response.",
+          sources: data.sources,
+          created_at: new Date().toISOString(),
+        };
+        setMessages(prev => [...prev, assistantMsg]);
+      }
+    } catch (err: any) {
+      console.error('Failed to send message:', err);
+      // Show error as assistant message so user sees it
+      const errorMsgId = `local-err-${++localIdCounter.current}`;
+      const errorMsg: Message = {
+        id: errorMsgId,
+        role: 'assistant',
+        content: "⚠️ I'm having trouble connecting to my knowledge base. Please check that the backend servers are running and try again.",
+        created_at: new Date().toISOString(),
+      };
+      setMessages(prev => [...prev, errorMsg]);
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleToggleMode = async () => {
-    if (!currentChatId) return;
     const newMode = mode === 'dr_fox' ? 'baby_fox' : 'dr_fox';
-    try {
-      await chatApi.updateChat(currentChatId, { mode: newMode });
-      setMode(newMode);
-      // Update local chats list
-      setChats(prev => prev.map(c => c.id === currentChatId ? { ...c, mode: newMode } : c));
-    } catch (err) {
-      console.error('Failed to update mode', err);
+    setMode(newMode);
+
+    if (backendAvailable && currentChatId && currentChatId !== 'local-chat') {
+      try {
+        await chatApi.updateChat(currentChatId, { mode: newMode });
+        setChats(prev => prev.map(c => c.id === currentChatId ? { ...c, mode: newMode } : c));
+      } catch (err) {
+        console.error('Failed to update mode on server', err);
+      }
     }
   };
 
   const handleUpload = async (file: File) => {
     if (!currentChatId) return;
     try {
-      const newSource = await chatApi.uploadFile(currentChatId, file);
-      setSources(prev => [...prev, newSource]);
+      if (backendAvailable && currentChatId !== 'local-chat') {
+        const newSource = await chatApi.uploadFile(currentChatId, file);
+        setSources(prev => [...prev, newSource]);
+      } else {
+        // Direct upload to RAG backend
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('session_id', SESSION_ID);
+        const response = await fetch(RAG_UPLOAD_URL, {
+          method: 'POST',
+          body: formData,
+        });
+        const data = await response.json();
+        if (data.error) {
+          throw new Error(data.error);
+        }
+        // Add to local sources list for UI display
+        const localSource: UploadedSource = {
+          id: `local-src-${Date.now()}`,
+          source_name: file.name,
+          source_type: 'pdf',
+          created_at: new Date().toISOString(),
+        };
+        setSources(prev => [...prev, localSource]);
+      }
     } catch (err) {
       console.error('Failed to upload file', err);
     }

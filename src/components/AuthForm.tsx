@@ -57,7 +57,7 @@ const AuthForm: React.FC<AuthFormProps> = ({ onAuthSuccess, isDarkMode }) => {
         }
 
         // Call SignUp Endpoint
-        const response = await fetch('http://localhost:5000/api/auth/signup', {
+        const response = await fetch('http://localhost:5001/api/auth/signup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -78,7 +78,7 @@ const AuthForm: React.FC<AuthFormProps> = ({ onAuthSuccess, isDarkMode }) => {
         setIsLogin(true);
       } else {
         // Call LogIn Endpoint
-        const response = await fetch('http://localhost:5000/api/auth/login', {
+        const response = await fetch('http://localhost:5001/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
