@@ -235,6 +235,19 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
       console.error('Failed to upload file', err);
     }
   };
+  const handleRenameChat = async (chatId: string, newTitle: string) => {
+    // Update local state immediately
+    setChats(prev => prev.map(c => c.id === chatId ? { ...c, title: newTitle } : c));
+
+    // Sync to backend if available
+    if (backendAvailable && chatId !== 'local-chat') {
+      try {
+        await chatApi.updateChat(chatId, { title: newTitle });
+      } catch (err) {
+        console.error('Failed to rename chat on server', err);
+      }
+    }
+  };
 
   return (
     <div className="flex h-[calc(100vh-4rem)] rounded-2xl overflow-hidden glass-card border border-white/10">
@@ -244,6 +257,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
         onSelectChat={setCurrentChatId}
         onNewChat={handleNewChat}
         onDeleteChat={handleDeleteChat}
+        onRenameChat={handleRenameChat}
         isDarkMode={isDarkMode}
       />
       <ChatArea
