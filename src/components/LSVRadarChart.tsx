@@ -4,6 +4,7 @@ import { LearnerStateVector } from '../types';
 interface Props {
   lsv: LearnerStateVector;
   size?: number;
+  isDarkMode?: boolean;
 }
 
 const dimsOrder = [
@@ -17,7 +18,7 @@ const dimsOrder = [
   'Proactivity',
 ] as const;
 
-const LSVRadarChart: React.FC<Props> = ({ lsv, size = 360 }) => {
+const LSVRadarChart: React.FC<Props> = ({ lsv, size = 360, isDarkMode = true }) => {
   const center = size / 2;
   const radius = Math.min(140, size / 2 - 30);
 
@@ -57,7 +58,7 @@ const LSVRadarChart: React.FC<Props> = ({ lsv, size = 360 }) => {
 
         {/* Labels */}
         {points.map((p, i) => (
-          <text key={`label-${i}`} x={p.x} y={p.y} fill="#333" fontSize={10} textAnchor="middle" dy={p.y < center ? -8 : 12}>
+          <text key={`label-${i}`} x={p.x} y={p.y} fill={isDarkMode ? '#ccc' : '#333'} fontSize={10} textAnchor="middle" dy={p.y < center ? -8 : 12}>
             {p.label.replace(/([A-Z])/g, ' $1').trim()}
           </text>
         ))}
