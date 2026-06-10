@@ -1,6 +1,7 @@
 
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
 import { Zap, MessageSquare, ArrowLeft, GraduationCap, Sparkles } from 'lucide-react';
 import StaticFlow from './StaticFlow';
 import AIFlow from './AIFlow';
@@ -13,6 +14,7 @@ interface AssessmentFlowProps {
 }
 
 const AssessmentFlow: React.FC<AssessmentFlowProps> = ({ onComplete, isDarkMode }) => {
+  const navigate = useNavigate();
   const [path, setPath] = useState<'selector' | 'static' | 'ai' | 'results'>('selector');
   const [result, setResult] = useState<AssessmentResult | null>(null);
 
@@ -33,6 +35,20 @@ const AssessmentFlow: React.FC<AssessmentFlowProps> = ({ onComplete, isDarkMode 
             exit={{ opacity: 0, y: -20 }}
             className="py-12 px-6"
           >
+            <div className="flex justify-start mb-8 max-w-4xl mx-auto">
+              <button
+                onClick={() => navigate('/')}
+                className={`flex items-center gap-2 px-5 py-3 text-sm font-bold rounded-2xl border transition-all active:scale-95 shadow-md ${
+                  isDarkMode 
+                    ? 'bg-orange-500/10 border-orange-500/20 hover:bg-orange-500/20 text-orange-400 shadow-lg shadow-orange-500/5' 
+                    : 'bg-orange-50 border-orange-200 hover:bg-orange-100 text-orange-600 shadow-sm'
+                }`}
+              >
+                <ArrowLeft size={16} />
+                Back to Dashboard
+              </button>
+            </div>
+
             <div className="text-center mb-16">
               <h1 className="text-5xl md:text-6xl font-black mb-6">Discovery Path</h1>
               <p className="text-xl opacity-60 max-w-2xl mx-auto">

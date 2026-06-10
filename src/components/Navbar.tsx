@@ -28,13 +28,16 @@ const Navbar: React.FC<NavbarProps> = ({ user, onLogout, isDarkMode, toggleTheme
           </span>
         </Link>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
           {/* Theme Toggle */}
           <button 
             onClick={toggleTheme}
-            className={`p-2 rounded-full transition-colors ${
-              isDarkMode ? 'hover:bg-white/10' : 'hover:bg-orange-100'
+            className={`p-2.5 rounded-xl transition-all duration-200 border active:scale-95 ${
+              isDarkMode 
+                ? 'bg-white/5 border-white/10 hover:bg-white/10 text-slate-300 hover:text-white' 
+                : 'bg-orange-50 border-orange-100 hover:bg-orange-100 text-orange-600 hover:text-orange-700'
             }`}
+            title="Toggle Theme"
           >
             {isDarkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
           </button>
@@ -42,11 +45,15 @@ const Navbar: React.FC<NavbarProps> = ({ user, onLogout, isDarkMode, toggleTheme
           {/* Chat Button */}
           <button
             onClick={() => navigate('/chat')}
-            className={`p-2 rounded-full transition-colors ${
-              isDarkMode ? 'hover:bg-white/10' : 'hover:bg-orange-100'
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all duration-200 border active:scale-95 ${
+              isDarkMode 
+                ? 'bg-orange-500/10 border-orange-500/20 hover:bg-orange-500/20 text-orange-400 hover:text-orange-300 shadow-md shadow-orange-500/5' 
+                : 'bg-orange-50 border-orange-200 hover:bg-orange-100 text-orange-600 hover:text-orange-700 shadow-sm'
             }`}
+            title="Chat with Dr. Fox"
           >
-            <MessageCircle className="w-5 h-5" />
+            <MessageCircle className="w-5 h-5 shrink-0" />
+            <span className="text-sm font-bold hidden sm:inline">Chat</span>
           </button>
 
           {user && (
@@ -54,29 +61,38 @@ const Navbar: React.FC<NavbarProps> = ({ user, onLogout, isDarkMode, toggleTheme
               {/* Profile Button */}
               <button
                 onClick={() => navigate('/profile')}
-                className={`p-2 rounded-full transition-colors ${isDarkMode ? 'hover:bg-white/10' : 'hover:bg-orange-100'}`}
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all duration-200 border active:scale-95 ${
+                  isDarkMode 
+                    ? 'bg-indigo-500/10 border-indigo-500/20 hover:bg-indigo-500/20 text-indigo-400 hover:text-indigo-300 shadow-md shadow-indigo-500/5' 
+                    : 'bg-indigo-50 border-indigo-200 hover:bg-indigo-100 text-indigo-600 hover:text-indigo-700 shadow-sm'
+                }`}
                 title="My Profile"
               >
-                <GraduationCap className="w-5 h-5" />
+                <GraduationCap className="w-5 h-5 shrink-0" />
+                <span className="text-sm font-bold hidden sm:inline">Profile</span>
               </button>
+
               {/* Rewards Button */}
               <button
                 onClick={() => navigate('/rewards')}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all ${
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all duration-200 border active:scale-95 ${
                   isDarkMode 
-                    ? 'bg-orange-500/10 hover:bg-orange-500/20 text-orange-500' 
-                    : 'bg-orange-100 hover:bg-orange-200 text-orange-600'
+                    ? 'bg-emerald-500/10 border-emerald-500/20 hover:bg-emerald-500/20 text-emerald-400 hover:text-emerald-300 shadow-md shadow-emerald-500/5' 
+                    : 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100 text-emerald-600 hover:text-emerald-700 shadow-sm'
                 }`}
+                title="Rewards"
               >
-                <Award className="w-4 h-4" />
-                <span className="text-sm font-bold">Rewards</span>
-                <span className="text-xs opacity-80">{user.totalPoints || 0} pts</span>
+                <Award className="w-5 h-5 shrink-0" />
+                <span className="text-sm font-bold hidden sm:inline">Rewards</span>
+                <span className={`text-xs px-1.5 py-0.5 rounded font-mono font-bold ${
+                  isDarkMode ? 'bg-emerald-500/25 text-emerald-300' : 'bg-emerald-100 text-emerald-700'
+                }`}>{user.totalPoints || 0} pts</span>
               </button>
 
               {/* User Info */}
-              <div className="hidden md:flex flex-col items-end">
-                <span className="text-sm font-medium">{user.firstName} {user.lastName}</span>
-                <span className="text-[10px] opacity-50 uppercase tracking-widest">{user.usn}</span>
+              <div className="hidden md:flex flex-col items-end shrink-0 border-l border-orange-200/20 dark:border-white/15 pl-3">
+                <span className="text-sm font-bold leading-tight">{user.firstName} {user.lastName}</span>
+                <span className="text-[10px] opacity-50 uppercase tracking-widest leading-none mt-0.5">{user.usn}</span>
               </div>
 
               {/* Logout Button */}
@@ -85,10 +101,15 @@ const Navbar: React.FC<NavbarProps> = ({ user, onLogout, isDarkMode, toggleTheme
                   onLogout();
                   navigate('/auth');
                 }}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-500 text-sm font-medium transition-all"
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all duration-200 border active:scale-95 ${
+                  isDarkMode 
+                    ? 'bg-red-500/10 border-red-500/20 hover:bg-red-500/20 text-red-400 hover:text-red-300 shadow-md shadow-red-500/5' 
+                    : 'bg-red-50 border-red-200 hover:bg-red-100 text-red-600 hover:text-red-700 shadow-sm'
+                }`}
+                title="Logout"
               >
-                <LogOut className="w-4 h-4" />
-                <span className="hidden sm:inline">Logout</span>
+                <LogOut className="w-4 h-4 shrink-0" />
+                <span className="text-sm font-bold hidden sm:inline">Logout</span>
               </button>
             </div>
           )}

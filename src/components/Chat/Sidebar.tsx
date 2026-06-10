@@ -1,5 +1,6 @@
 import React from 'react';
-import { Plus, MessageSquare, Trash2 } from 'lucide-react';
+import { Plus, MessageSquare, Trash2, ArrowLeft } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { Chat } from '../../services/chatApi';
 
 interface SidebarProps {
@@ -19,6 +20,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   onDeleteChat,
   isDarkMode,
 }) => {
+  const navigate = useNavigate();
+
   return (
     <div className={`w-72 h-full flex flex-col border-r ${isDarkMode ? 'border-white/10' : 'border-orange-200'}`}>
       <div className="p-4 border-b border-inherit">
@@ -58,6 +61,15 @@ const Sidebar: React.FC<SidebarProps> = ({
             No chats yet. Click "New Chat" to start.
           </div>
         )}
+      </div>
+      <div className="p-4 border-t border-inherit">
+        <button
+          onClick={() => navigate('/')}
+          className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-orange-500/10 text-orange-400 border border-orange-500/30 font-bold hover:bg-orange-500/20 transition-all text-sm active:scale-95 shadow-sm"
+        >
+          <ArrowLeft size={16} />
+          Back to Dashboard
+        </button>
       </div>
     </div>
   );

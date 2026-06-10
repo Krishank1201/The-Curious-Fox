@@ -151,7 +151,7 @@ const App: React.FC = () => {
               />
               <Route
                 path="/profile"
-                element={user ? <LearnerProfile userId={user.usn || user.email} /> : <Navigate to="/auth" />}
+                element={user ? <LearnerProfile userId={user.usn || user.email} isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
               />
             </Routes>
           </AnimatePresence>
