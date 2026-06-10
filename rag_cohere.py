@@ -81,14 +81,13 @@ async def generate(request: QueryRequest):
     # Include any uploaded document chunks for this session
     session_chunks = upload_chunks.get(request.session_id, [])
     if session_chunks:
-        contexts.extend(session_chunks[:10])  # limit to top 10 chunks
+        contexts.extend(session_chunks[:15])  # use more uploaded chunks
         sources.append({"source_name": "Uploaded Document", "page_num": "", "url": None})
 
     # Separate conversation history from user-uploaded chunks
-    # We'll use a simple heuristic: any context_text starting with "Student:" or "Baby Fox:" is history
     if request.context_texts:
         for text in request.context_texts:
-            if text.startswith("Student:") or text.startswith("Baby Fox:"):
+            if text.startswith("Student:") or text.startswith("Baby Fox:") or text.startswith("Dr. Fox:"):
                 conversation_history.append(text)
             else:
                 contexts.append(text)
@@ -117,59 +116,81 @@ async def generate(request: QueryRequest):
             return GenerateResponse(answer="No relevant information found.", sources=[])
         
         seen = set()
-        for hit in search_result:
+        for i, hit in enumerate(search_result):
             payload = hit.get("payload", {})
-            contexts.append(payload.get("content", ""))
+            content = payload.get("content", "")
             src = payload.get("metadata", {}).get("source", "Unknown")
             page = payload.get("metadata", {}).get("page_num", "")
+            # Add source attribution to each context chunk
+            contexts.append(f"[Source: {src}, Page {page}]\n{content}")
             key = f"{src}|{page}"
             if key not in seen:
                 seen.add(key)
                 sources.append({"source_name": src, "page_num": page, "url": None})
 
-    context = "\n\n---\n\n".join(contexts[:5]) if contexts else ""
+    # Use all retrieved contexts (not just 5)
+    context = "\n\n---\n\n".join(contexts) if contexts else ""
 
     # Build conversation history string
     history_str = ""
     if conversation_history:
-        history_str = "Previous conversation:\n" + "\n".join(conversation_history[-4:]) + "\n\n"
+        history_str = "### Previous Conversation:\n" + "\n".join(conversation_history[-8:]) + "\n\n"
 
     # Generate answer based on mode
     if request.mode == "baby_fox":
-        system_prompt = """
-You are Baby Fox, a curious 5‑year‑old who is learning from a student.
+        system_prompt = """You are Baby Fox 🐣, a curious and adorable young fox who is learning from a student.
 You have already asked some questions and received answers.
 Your job is to ask a **new, different** naive question that has NOT been asked before.
 Do NOT repeat any previous question.
 Do NOT ask about the same concept again.
 Do NOT give explanations, summaries, steps, or bullet points.
 Always ask a short question ending with a question mark.
+Be playful, curious, and use simple language.
 
 Examples of good follow-ups after learning about one concept:
-- "How does that work in a different situation?"
-- "What happens if we change something?"
-- "Why is that important?"
+- "Oh wow! But what happens if we do it differently?"
+- "That's cool! But why can't we just skip that step?"
+- "Hmm, so what would go wrong if we used the wrong one?"
 """
         user_prompt = f"""{history_str}
 The student just said: "{request.query}"
 
 Based on the conversation so far, ask a **new** naive question that explores a different aspect of the topic.
 Do not repeat any previous question.
-Keep it very short (1-2 sentences)."""
+Keep it very short (1-2 sentences). Be curious and playful."""
     else:  # dr_fox
-        system_prompt = """
-You are Dr. Fox. Answer using ONLY the provided context. Follow this strict markdown structure:
+        system_prompt = """You are Dr. Fox 🦊, a brilliant and friendly AI professor specializing in Data Science, Machine Learning, and Computer Science.
 
-- Start with a **bold summary line** that captures the core answer.
-- Use ### headings for major sections (e.g., ### Summary, ### Steps, ### Notes).
-- Use bullet points (- or *) for lists of items.
-- Use numbered steps (1., 2., 3.) for sequential instructions.
-- End with a '--' separator on its own line, followed by optional notes (if any).
-- Finally, add a ### Sources section listing the cited sources (from context).
+YOUR CORE MISSION: Give DETAILED, ACCURATE, and THOROUGH answers using the provided context. Never be vague.
 
-Do not deviate from this structure. Do not add extra commentary.
-"""
-        user_prompt = f"Context:\n{context}\n\nQuestion: {request.query}" if context else f"Question: {request.query}"
+ANSWER RULES:
+1. ALWAYS answer the question directly and completely — do not deflect or give partial answers.
+2. Use the provided context as your PRIMARY source of truth. Quote specific details, formulas, and examples from it.
+3. If the context contains relevant code, include it with proper formatting.
+4. If the context contains mathematical formulas, explain them step by step.
+5. Explain concepts with real-world analogies when helpful.
+6. If the user asks a follow-up, use the conversation history for continuity.
+
+FORMATTING:
+- Start with a **bold one-line summary** of the answer.
+- Use ### headings for sections (e.g., ### How it Works, ### Example, ### Key Points).
+- Use bullet points (-) for lists and numbered steps (1. 2. 3.) for procedures.
+- Use `code blocks` for code or technical terms.
+- End with a 📌 **Takeaway** — a single-sentence summary of the key insight.
+- If citing sources, add a ### Sources section at the end.
+
+IMPORTANT: Be detailed and specific. A vague answer is WORSE than a long one. Include examples, numbers, and specifics from the context."""
+
+        user_prompt = f"""{history_str}### Reference Material:
+{context}
+
+### Student Question:
+{request.query}
+
+Provide a detailed, thorough answer using the reference material above. Be specific and include examples where relevant.""" if context else f"""{history_str}### Student Question:
+{request.query}
+
+Provide a detailed and thorough answer based on your knowledge of Data Science and Machine Learning."""
 
     groq_response = groq_client.chat.completions.create(
         model="llama-3.3-70b-versatile",
@@ -177,14 +198,15 @@ Do not deviate from this structure. Do not add extra commentary.
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt}
         ],
-        temperature=0.3 if request.mode == "dr_fox" else 0.7,
-        max_tokens=1200
+        temperature=0.4 if request.mode == "dr_fox" else 0.7,
+        max_tokens=2500
     )
 
     return GenerateResponse(
         answer=groq_response.choices[0].message.content,
         sources=sources[:5]
     )
+
 
 @app.get("/rag/health")
 async def health():
