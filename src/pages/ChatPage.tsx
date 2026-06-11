@@ -38,6 +38,12 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   const [isSummaryLoading, setIsSummaryLoading] = useState(false);
   // For direct mode: keep local message history when Supabase backend is unavailable
   const localIdCounter = useRef(0);
+  const messagesRef = useRef<Message[]>([]);
+
+  // Keep messagesRef in sync with messages state
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   // Load chats on mount
   useEffect(() => {
@@ -222,7 +228,9 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   const fetchBabyFoxSummary = async (exchangeCount: number) => {
     setIsSummaryLoading(true);
     try {
-      const allMessages = messagesRef.current.slice(-SUMMARY_INTERVAL * 2).map(m =>
+      // Read latest messages from ref (state updater trick doesn't work with React 18 batching)
+      const currentMessages = messagesRef.current;
+      const allMessages = currentMessages.slice(-SUMMARY_INTERVAL * 2).map(m =>
         `${m.role === 'user' ? 'Student' : 'Baby Fox'}: ${m.content}`
       );
       const response = await fetch(RAG_SUMMARY_URL, {
