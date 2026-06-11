@@ -8,9 +8,9 @@ interface ChatPageProps {
   isDarkMode: boolean;
 }
 
-const RAG_URL = 'http://localhost:5002/rag/generate';
-const RAG_UPLOAD_URL = 'http://localhost:5002/rag/upload';
-const RAG_SUMMARY_URL = 'http://localhost:5002/rag/baby-fox-summary';
+const RAG_URL = 'http://localhost:8000/rag/generate';
+const RAG_UPLOAD_URL = 'http://localhost:8000/rag/upload';
+const RAG_SUMMARY_URL = 'http://localhost:8000/rag/baby-fox-summary';
 const SESSION_ID = `session-${Date.now()}`;
 const SUMMARY_INTERVAL = 5; // Show summary every N baby fox exchanges
 
@@ -31,6 +31,12 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   const [isSummaryLoading, setIsSummaryLoading] = useState(false);
   // For direct mode: keep local message history when Supabase backend is unavailable
   const localIdCounter = useRef(0);
+  const messagesRef = useRef<Message[]>([]);
+
+  // Keep messagesRef in sync with messages state
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   // Load chats on mount
   useEffect(() => {
@@ -215,9 +221,8 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   const fetchBabyFoxSummary = async (exchangeCount: number) => {
     setIsSummaryLoading(true);
     try {
-      // Get latest messages - use a ref-like approach to avoid stale closures
-      let currentMessages: Message[] = [];
-      setMessages(prev => { currentMessages = prev; return prev; });
+      // Read latest messages from ref (state updater trick doesn't work with React 18 batching)
+      const currentMessages = messagesRef.current;
       const allMessages = currentMessages.slice(-SUMMARY_INTERVAL * 2).map(m =>
         `${m.role === 'user' ? 'Student' : 'Baby Fox'}: ${m.content}`
       );
