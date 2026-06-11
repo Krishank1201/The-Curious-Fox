@@ -11,6 +11,8 @@ interface AuthFormProps {
   isDarkMode: boolean;
 }
 
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+
 const AuthForm: React.FC<AuthFormProps> = ({ onAuthSuccess, isDarkMode }) => {
   const [isLogin, setIsLogin] = useState(true);
   const [formData, setFormData] = useState({
@@ -57,7 +59,7 @@ const AuthForm: React.FC<AuthFormProps> = ({ onAuthSuccess, isDarkMode }) => {
         }
 
         // Call SignUp Endpoint
-        const response = await fetch('http://localhost:5000/api/auth/signup', {
+        const response = await fetch(`${API_BASE}/auth/signup`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -78,7 +80,7 @@ const AuthForm: React.FC<AuthFormProps> = ({ onAuthSuccess, isDarkMode }) => {
         setIsLogin(true);
       } else {
         // Call LogIn Endpoint
-        const response = await fetch('http://localhost:5000/api/auth/login', {
+        const response = await fetch(`${API_BASE}/auth/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

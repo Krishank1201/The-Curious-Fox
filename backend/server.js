@@ -325,7 +325,8 @@ app.post('/api/chats/:id/messages', requireAuth, async (req, res) => {
   // Call Python RAG service
   let answer = '', sources = [];
   try {
-    const response = await fetch('http://127.0.0.1:5002/rag/generate', {
+    const ragUrl = process.env.RAG_SERVICE_URL ? `${process.env.RAG_SERVICE_URL}/rag/generate` : 'http://127.0.0.1:5002/rag/generate';
+    const response = await fetch(ragUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 

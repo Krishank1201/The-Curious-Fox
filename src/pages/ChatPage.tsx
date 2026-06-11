@@ -8,9 +8,10 @@ interface ChatPageProps {
   isDarkMode: boolean;
 }
 
-const RAG_URL = 'http://127.0.0.1:5002/rag/generate';
-const RAG_UPLOAD_URL = 'http://127.0.0.1:5002/rag/upload';
-const RAG_SUMMARY_URL = 'http://127.0.0.1:5002/rag/baby-fox-summary';
+const RAG_BASE_URL = import.meta.env.VITE_RAG_URL || 'http://127.0.0.1:5002';
+const RAG_URL = `${RAG_BASE_URL}/rag/generate`;
+const RAG_UPLOAD_URL = `${RAG_BASE_URL}/rag/upload`;
+const RAG_SUMMARY_URL = `${RAG_BASE_URL}/rag/baby-fox-summary`;
 const SESSION_ID = `session-${Date.now()}`;
 const SUMMARY_INTERVAL = 5; // Show summary every N baby fox exchanges
 
