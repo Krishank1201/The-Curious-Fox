@@ -6,6 +6,7 @@ interface BabyFoxSummaryProps {
   score: number;
   strengths: string[];
   improvements: string[];
+  misconceptions?: string[];
   roundNumber: number;
   onDismiss: () => void;
   isDarkMode: boolean;
@@ -16,6 +17,7 @@ const BabyFoxSummary: React.FC<BabyFoxSummaryProps> = ({
   score,
   strengths,
   improvements,
+  misconceptions,
   roundNumber,
   onDismiss,
   isDarkMode,
@@ -172,6 +174,28 @@ const BabyFoxSummary: React.FC<BabyFoxSummaryProps> = ({
               <div key={i} className="flex items-start gap-1.5 mb-1">
                 <TrendingUp size={10} className="mt-0.5 shrink-0" style={{ color: '#f97316' }} />
                 <span className="text-[11px] opacity-80 leading-snug">{s}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Misconceptions */}
+        {misconceptions && misconceptions.length > 0 && (
+          <div
+            className="rounded-xl p-3 col-span-2"
+            style={{
+              background: isDarkMode ? 'rgba(239, 68, 68, 0.1)' : 'rgba(239, 68, 68, 0.08)',
+              border: `1px solid ${isDarkMode ? 'rgba(239, 68, 68, 0.2)' : 'rgba(239, 68, 68, 0.15)'}`,
+            }}
+          >
+            <div className="flex items-center gap-1.5 mb-2">
+              <Target size={14} style={{ color: '#ef4444' }} />
+              <span className="text-[11px] font-bold" style={{ color: '#ef4444' }}>Misconceptions</span>
+            </div>
+            {misconceptions.map((m, i) => (
+              <div key={i} className="flex items-start gap-1.5 mb-1">
+                <X size={10} className="mt-0.5 shrink-0" style={{ color: '#ef4444' }} />
+                <span className="text-[11px] opacity-80 leading-snug">{m}</span>
               </div>
             ))}
           </div>

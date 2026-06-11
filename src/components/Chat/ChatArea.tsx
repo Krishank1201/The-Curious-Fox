@@ -18,6 +18,7 @@ interface ChatAreaProps {
     score: number;
     strengths: string[];
     improvements: string[];
+    misconceptions: string[];
     round: number;
   } | null;
   onDismissSummary?: () => void;
@@ -105,6 +106,7 @@ const ChatArea: React.FC<ChatAreaProps> = ({
             score={summaryData.score}
             strengths={summaryData.strengths}
             improvements={summaryData.improvements}
+            misconceptions={summaryData.misconceptions}
             roundNumber={summaryData.round}
             onDismiss={onDismissSummary}
             isDarkMode={isDarkMode}

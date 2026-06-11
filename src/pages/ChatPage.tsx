@@ -8,9 +8,9 @@ interface ChatPageProps {
   isDarkMode: boolean;
 }
 
-const RAG_URL = 'http://localhost:5002/rag/generate';
-const RAG_UPLOAD_URL = 'http://localhost:5002/rag/upload';
-const RAG_SUMMARY_URL = 'http://localhost:5002/rag/baby-fox-summary';
+const RAG_URL = 'http://127.0.0.1:5002/rag/generate';
+const RAG_UPLOAD_URL = 'http://127.0.0.1:5002/rag/upload';
+const RAG_SUMMARY_URL = 'http://127.0.0.1:5002/rag/baby-fox-summary';
 const SESSION_ID = `session-${Date.now()}`;
 const SUMMARY_INTERVAL = 5; // Show summary every N baby fox exchanges
 
@@ -23,10 +23,17 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   const [mode, setMode] = useState<'dr_fox' | 'baby_fox'>('dr_fox');
   const [backendAvailable, setBackendAvailable] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const messagesRef = useRef<Message[]>([]);
+
+  // Keep ref in sync with messages state
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
   // Baby Fox summary tracking
   const [babyFoxExchanges, setBabyFoxExchanges] = useState(0);
   const [summaryData, setSummaryData] = useState<{
-    summary: string; score: number; strengths: string[]; improvements: string[]; round: number;
+    summary: string; score: number; strengths: string[]; improvements: string[]; misconceptions: string[]; round: number;
   } | null>(null);
   const [isSummaryLoading, setIsSummaryLoading] = useState(false);
   // For direct mode: keep local message history when Supabase backend is unavailable
@@ -215,10 +222,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   const fetchBabyFoxSummary = async (exchangeCount: number) => {
     setIsSummaryLoading(true);
     try {
-      // Get latest messages - use a ref-like approach to avoid stale closures
-      let currentMessages: Message[] = [];
-      setMessages(prev => { currentMessages = prev; return prev; });
-      const allMessages = currentMessages.slice(-SUMMARY_INTERVAL * 2).map(m =>
+      const allMessages = messagesRef.current.slice(-SUMMARY_INTERVAL * 2).map(m =>
         `${m.role === 'user' ? 'Student' : 'Baby Fox'}: ${m.content}`
       );
       const response = await fetch(RAG_SUMMARY_URL, {
@@ -236,6 +240,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
           score: data.score,
           strengths: data.strengths || [],
           improvements: data.improvements || [],
+          misconceptions: data.misconceptions || [],
           round: Math.floor(exchangeCount / SUMMARY_INTERVAL),
         });
       }

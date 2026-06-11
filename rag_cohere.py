@@ -130,6 +130,9 @@ async def generate(request: QueryRequest):
 
     # Use all retrieved contexts (not just 5)
     context = "\n\n---\n\n".join(contexts) if contexts else ""
+    # Truncate context to avoid token limit exceeded errors (Groq limit is 12000 TPM)
+    if len(context) > 12000:
+        context = context[:12000] + "\n\n...[Context truncated due to length]"
 
     # Build conversation history string
     history_str = ""
@@ -219,6 +222,7 @@ class SummaryResponse(BaseModel):
     score: int  # 0-100 understanding score
     strengths: List[str]
     improvements: List[str]
+    misconceptions: List[str]
 
 @app.post("/rag/baby-fox-summary")
 async def baby_fox_summary(request: SummaryRequest):
@@ -228,7 +232,8 @@ async def baby_fox_summary(request: SummaryRequest):
             summary="No conversation to summarize yet!",
             score=0,
             strengths=[],
-            improvements=[]
+            improvements=[],
+            misconceptions=[]
         )
 
     history_str = "\n".join(request.conversation_history)
@@ -240,8 +245,9 @@ You MUST respond in EXACTLY this JSON format (no extra text, no markdown):
 {
   "summary": "A 2-3 sentence overall assessment of the student's understanding",
   "score": <number 0-100>,
-  "strengths": ["strength 1", "strength 2", "strength 3"],
-  "improvements": ["area to improve 1", "area to improve 2"]
+  "strengths": ["sub-topic/question the user has done well with clarity"],
+  "improvements": ["sub-topic/question the user needs improvement on"],
+  "misconceptions": ["sub-topic/question the user is totally wrong about or has a huge misconception area"]
 }
 
 Scoring guide:
@@ -282,14 +288,16 @@ Evaluate the student's responses and provide your assessment in the exact JSON f
                 summary=result.get("summary", "Great effort!"),
                 score=min(100, max(0, int(result.get("score", 50)))),
                 strengths=result.get("strengths", [])[:5],
-                improvements=result.get("improvements", [])[:5]
+                improvements=result.get("improvements", [])[:5],
+                misconceptions=result.get("misconceptions", [])[:5]
             )
         except (json.JSONDecodeError, ValueError):
             return SummaryResponse(
                 summary=raw[:300] if raw else "Good effort! Keep practicing.",
                 score=50,
                 strengths=["Engaged with Baby Fox"],
-                improvements=["Try explaining concepts in more detail"]
+                improvements=["Try explaining concepts in more detail"],
+                misconceptions=[]
             )
     except Exception as e:
         print(f"Summary generation error: {e}")
@@ -297,7 +305,8 @@ Evaluate the student's responses and provide your assessment in the exact JSON f
             summary="Great job teaching Baby Fox! Keep it up! 🦊",
             score=60,
             strengths=["Participated in the Q&A session"],
-            improvements=["Try providing more detailed explanations"]
+            improvements=["Try providing more detailed explanations"],
+            misconceptions=[]
         )
 
 
@@ -396,7 +405,7 @@ async def clear_chunks(session_id: str):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host="0.0.0.0", port=5002)
 
 
 
