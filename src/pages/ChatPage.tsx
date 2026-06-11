@@ -38,12 +38,6 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   const [isSummaryLoading, setIsSummaryLoading] = useState(false);
   // For direct mode: keep local message history when Supabase backend is unavailable
   const localIdCounter = useRef(0);
-  const messagesRef = useRef<Message[]>([]);
-
-  // Keep messagesRef in sync with messages state
-  useEffect(() => {
-    messagesRef.current = messages;
-  }, [messages]);
 
   // Load chats on mount
   useEffect(() => {
