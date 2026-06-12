@@ -10,6 +10,6 @@ services:
       - key: PYTHON_VERSION
         value: 3.11.6
       - key: VITE_API_URL
-        value: https://the-curious-fox-1.onrender.com
+        value: https://the-curious-fox-1.onrender.com/api
       - key: VITE_RAG_URL
         value: https://the-curious-fox.onrender.com
