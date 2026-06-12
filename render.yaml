@@ -1,9 +1,9 @@
 services:
   - type: web
     name: the-curious-fox-frontend-final
-    runtime: node
+    env: static
     buildCommand: npm install && npm run build
-    publishDir: dist
+    staticPublishPath: dist
     envVars:
       - key: NODE_VERSION
         value: 20.0.0
