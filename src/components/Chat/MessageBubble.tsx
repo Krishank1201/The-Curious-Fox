@@ -19,12 +19,12 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ role, content, sources, i
           <Bot size={16} />
         </div>
       )}
-      <div className={`max-w-[80%] rounded-2xl p-4 ${
+      <div className={`max-w-[80%] min-w-0 rounded-2xl p-4 ${
         role === 'user'
           ? 'bg-orange-500 text-white rounded-tr-none'
           : `${isDarkMode ? 'bg-white/10' : 'bg-orange-50'} rounded-tl-none`
       }`}>
-        <div className="prose prose-sm max-w-none">
+        <div className="text-sm leading-7 space-y-3 break-words whitespace-pre-wrap max-w-none">
           <ReactMarkdown>{content}</ReactMarkdown>
         </div>
         {role === 'assistant' && sources && sources.length > 0 && (

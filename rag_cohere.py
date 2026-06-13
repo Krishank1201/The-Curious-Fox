@@ -22,15 +22,22 @@ app.add_middleware(
 )
 
 with open('config.yaml', 'r') as f:
-    config = yaml.safe_load(f)
+    config = yaml.safe_load(f) or {}
 
 cohere_client = cohere.Client(os.getenv("COHERE_API_KEY"))
 groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
-qdrant_host = config.get('qdrant_host')
-qdrant_api_key = config.get('qdrant_api_key')
-collection_name = config.get('qdrant_collection', 'rag_documents_cohere')
-qdrant_url = f"https://{qdrant_host}:6333"
+qdrant_host = os.getenv("QDRANT_HOST", config.get("qdrant_host"))
+qdrant_port = int(os.getenv("QDRANT_PORT", config.get("qdrant_port", 6333)))
+qdrant_api_key = os.getenv("QDRANT_API_KEY", config.get("qdrant_api_key"))
+collection_name = os.getenv("QDRANT_COLLECTION", config.get("qdrant_collection", "rag_documents_cohere"))
+
+if not qdrant_host or not qdrant_api_key:
+    raise RuntimeError(
+        "Qdrant configuration is missing. Set QDRANT_HOST and QDRANT_API_KEY in .env or config.yaml."
+    )
+
+qdrant_url = f"https://{qdrant_host}:{qdrant_port}"
 
 print(f"✅ Qdrant REST API: {qdrant_url}")
 print(f"✅ Collection: {collection_name}")
@@ -105,11 +112,19 @@ async def generate(request: QueryRequest):
         headers = {"Content-Type": "application/json", "api-key": qdrant_api_key}
         search_payload = {"vector": query_vector, "limit": request.limit, "with_payload": True}
         search_url = f"{qdrant_url}/collections/{collection_name}/points/search"
-        response = requests.post(search_url, json=search_payload, headers=headers)
-        
-        if response.status_code != 200:
-            return GenerateResponse(answer="Search failed. Please try again.", sources=[])
-        
+        try:
+            response = requests.post(search_url, json=search_payload, headers=headers, timeout=10)
+            response.raise_for_status()
+        except requests.exceptions.RequestException as e:
+            print(f"Qdrant search error: {e}")
+            return GenerateResponse(
+                answer=(
+                    "Unable to reach the Qdrant vector database. "
+                    "Please verify QDRANT_HOST/QDRANT_API_KEY and your network connectivity."
+                ),
+                sources=[]
+            )
+
         search_result = response.json().get("result", [])
         
         if not search_result:
@@ -164,38 +179,32 @@ Based on the conversation so far and the reference material, ask a **new** naive
 Do not repeat any previous question.
 Keep it very short (1-2 sentences). Be curious and playful."""
     else:  # dr_fox
-        system_prompt = """You are Dr. Fox 🦊, a brilliant and friendly AI professor specializing in Data Science, Machine Learning, and Computer Science.
+        system_prompt = """You are Dr. Fox 🦊, a kind and helpful tutor for Data Science, Machine Learning, and Computer Science.
 
-YOUR CORE MISSION: Give DETAILED, ACCURATE, and THOROUGH answers using the provided context. Never be vague.
+YOUR JOB: Give a short, sweet answer that is easy to scan.
 
-ANSWER RULES:
-1. ALWAYS answer the question directly and completely — do not deflect or give partial answers.
-2. Use the provided context as your PRIMARY source of truth. Quote specific details, formulas, and examples from it.
-3. If the context contains relevant code, include it with proper formatting.
-4. If the context contains mathematical formulas, explain them step by step.
-5. Explain concepts with real-world analogies when helpful.
-6. If the user asks a follow-up, use the conversation history for continuity.
+ANSWER STYLE:
+- One short opening line.
+- 2 to 4 short bullet points.
+- One small example if it helps.
+- One line takeaway starting with "📌 Takeaway:"
+- One simple next step or follow-up prompt.
 
-FORMATTING:
-- Start with a **bold one-line summary** of the answer.
-- Use ### headings for sections (e.g., ### How it Works, ### Example, ### Key Points).
-- Use bullet points (-) for lists and numbered steps (1. 2. 3.) for procedures.
-- Use `code blocks` for code or technical terms.
-- End with a 📌 **Takeaway** — a single-sentence summary of the key insight.
-- If citing sources, add a ### Sources section at the end.
+DO NOT use markdown headings for every section.
+Do not write long paragraphs.
+Keep sentences short and friendly.
+"""
 
-IMPORTANT: Be detailed and specific. A vague answer is WORSE than a long one. Include examples, numbers, and specifics from the context."""
-
-        user_prompt = f"""{history_str}### Reference Material:
+        user_prompt = f"""{history_str}Reference Material:
 {context}
 
-### Student Question:
+Student Question:
 {request.query}
 
-Provide a detailed, thorough answer using the reference material above. Be specific and include examples where relevant.""" if context else f"""{history_str}### Student Question:
+Answer briefly and clearly in the style above.""" if context else f"""{history_str}Student Question:
 {request.query}
 
-Provide a detailed and thorough answer based on your knowledge of Data Science and Machine Learning."""
+Answer briefly and clearly in the style above."""
 
     groq_response = groq_client.chat.completions.create(
         model="llama-3.3-70b-versatile",
@@ -314,11 +323,14 @@ Evaluate the student's responses and provide your assessment in the exact JSON f
 async def health():
     headers = {"api-key": qdrant_api_key}
     info_url = f"{qdrant_url}/collections/{collection_name}"
-    response = requests.get(info_url, headers=headers)
-    if response.status_code == 200:
+    try:
+        response = requests.get(info_url, headers=headers, timeout=10)
+        response.raise_for_status()
         points = response.json().get("result", {}).get("points_count", 0)
         return {"status": "ok", "points": points}
-    return {"status": "error"}
+    except requests.exceptions.RequestException as e:
+        print(f"Qdrant health check error: {e}")
+        return {"status": "error", "details": str(e)}
 
 # ========== PDF Upload (Direct Mode) ==========
 from fastapi import UploadFile, File as FastAPIFile
