@@ -6,6 +6,7 @@ import io
 import weaviate
 from weaviate.classes.init import Auth
 from weaviate.classes.query import MetadataQuery
+import weaviate.classes.config as wc
 from dotenv import load_dotenv
 load_dotenv()
 
@@ -32,7 +33,9 @@ app.add_middleware(
 with open('config.yaml', 'r') as f:
     config = yaml.safe_load(f) or {}
 
-cohere_api_key = os.getenv("COHERE_API_KEY")
+cohere_api_key = os.getenv("CO_API_KEY")
+if not cohere_api_key:
+    cohere_api_key = os.getenv("COHERE_API_KEY")
 if not cohere_api_key:
     cohere_api_key = config.get("co_api_key")
 
@@ -53,6 +56,17 @@ if weaviate_url and weaviate_api_key:
                 "X-Cohere-Api-Key": cohere_api_key,
             }
         )
+        if not client.collections.exists("RagDocuments"):
+            client.collections.create(
+                name="RagDocuments",
+                vectorizer_config=wc.Configure.Vectorizer.text2vec_cohere(),
+                vector_index_config=wc.Configure.VectorIndex.hfresh(),
+                properties=[
+                    wc.Property(name="content", data_type=wc.DataType.TEXT),
+                    wc.Property(name="source_name", data_type=wc.DataType.TEXT),
+                    wc.Property(name="session_id", data_type=wc.DataType.TEXT),
+                ]
+            )
         print(f"✅ Connected to Weaviate Cloud at {weaviate_url}")
     except Exception as e:
         print(f"⚠️ Failed to connect to Weaviate: {e}")
@@ -274,7 +288,7 @@ async def upload_pdf(file: UploadFile = FastAPIFile(...), session_id: str = "def
         
         print("Starting Semantic Chunking process...")
         # Initialize LangChain Semantic Chunker
-        embeddings = CohereEmbeddings(cohere_api_key=cohere_api_key)
+        embeddings = CohereEmbeddings(cohere_api_key=cohere_api_key, model="embed-english-v3.0")
         # Using percentile to split on semantic distance thresholds
         text_splitter = SemanticChunker(embeddings, breakpoint_threshold_type="percentile")
         
@@ -286,6 +300,19 @@ async def upload_pdf(file: UploadFile = FastAPIFile(...), session_id: str = "def
         if session_id not in upload_chunks:
             upload_chunks[session_id] = []
         upload_chunks[session_id].extend(chunks)
+        
+        # Insert into Weaviate
+        if client:
+            rag_docs = client.collections.get("RagDocuments")
+            with rag_docs.batch.dynamic() as batch:
+                for chunk in chunks:
+                    batch.add_object(
+                        properties={
+                            "content": chunk,
+                            "source_name": file.filename,
+                            "session_id": session_id
+                        }
+                    )
         
         return {
             "success": True,
