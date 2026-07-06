@@ -55,7 +55,7 @@ const App: React.FC = () => {
     const userWithPoints = initializeUserPoints(userData);
     setUser(userWithPoints);
     localStorage.setItem('curious_fox_user', JSON.stringify(userWithPoints));
-    try { learnerStateService.initLearner(userWithPoints.usn || userWithPoints.email); } catch (e) {}
+    try { learnerStateService.initLearner(userWithPoints.usn || userWithPoints.email); } catch (e) { }
   };
 
   const handleLogout = () => {
@@ -95,59 +95,59 @@ const App: React.FC = () => {
   return (
     <Router>
       <div className={`min-h-screen transition-colors duration-500 ${themeClass}`}>
-        <Navbar 
-          user={user} 
-          onLogout={handleLogout} 
-          isDarkMode={isDarkMode} 
-          toggleTheme={toggleTheme} 
+        <Navbar
+          user={user}
+          onLogout={handleLogout}
+          isDarkMode={isDarkMode}
+          toggleTheme={toggleTheme}
         />
-        
+
         <main className="container mx-auto px-4 pb-20 pt-24">
           <AnimatePresence mode="wait">
             <Routes>
-              <Route 
-                path="/auth" 
-                element={user ? <Navigate to="/" /> : <AuthForm onAuthSuccess={handleLogin} isDarkMode={isDarkMode} />} 
-              />
-              
-              <Route 
-                path="/" 
-                element={user ? <Home isDarkMode={isDarkMode} user={user} /> : <Navigate to="/auth" />} 
-              />
-              
-              <Route 
-                path="/assessment" 
-                element={user ? <AssessmentFlow onComplete={handleAssessmentComplete} isDarkMode={isDarkMode} /> : <Navigate to="/auth" />} 
-              />
-              
-              <Route 
-                path="/subject/:subjectId" 
-                element={user ? <SubjectView isDarkMode={isDarkMode} /> : <Navigate to="/auth" />} 
-              />
-              
-              <Route 
-                path="/subject/:subjectId/module/:moduleId" 
-                element={user ? <ModuleView isDarkMode={isDarkMode} /> : <Navigate to="/auth" />} 
+              <Route
+                path="/auth"
+                element={user ? <Navigate to="/" /> : <AuthForm onAuthSuccess={handleLogin} isDarkMode={isDarkMode} />}
               />
 
-              <Route 
-                path="/topic/:topicId" 
-                element={user ? <TopicDetail isDarkMode={isDarkMode} user={user} onUserUpdate={setUser} /> : <Navigate to="/auth" />} 
+              <Route
+                path="/"
+                element={user ? <Home isDarkMode={isDarkMode} user={user} /> : <Navigate to="/auth" />}
               />
 
-              <Route 
-                path="/quiz" 
-                element={user ? <QuizPlatform isDarkMode={isDarkMode} /> : <Navigate to="/auth" />} 
+              <Route
+                path="/assessment"
+                element={user ? <AssessmentFlow onComplete={handleAssessmentComplete} isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
               />
 
-              <Route 
-                path="/rewards" 
-                element={user ? <RewardsPage user={user} isDarkMode={isDarkMode} /> : <Navigate to="/auth" />} 
+              <Route
+                path="/subject/:subjectId"
+                element={user ? <SubjectView isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
               />
 
-              <Route 
-                path="/chat" 
-                element={user ? <ChatPage isDarkMode={isDarkMode} /> : <Navigate to="/auth" />} 
+              <Route
+                path="/subject/:subjectId/module/:moduleId"
+                element={user ? <ModuleView isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
+              />
+
+              <Route
+                path="/topic/:topicId"
+                element={user ? <TopicDetail isDarkMode={isDarkMode} user={user} onUserUpdate={setUser} /> : <Navigate to="/auth" />}
+              />
+
+              <Route
+                path="/quiz"
+                element={user ? <QuizPlatform isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
+              />
+
+              <Route
+                path="/rewards"
+                element={user ? <RewardsPage user={user} isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
+              />
+
+              <Route
+                path="/chat"
+                element={user ? <ChatPage isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
               />
               <Route
                 path="/profile"
