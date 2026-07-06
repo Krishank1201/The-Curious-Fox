@@ -5,12 +5,12 @@ import json
 import io
 import weaviate
 from weaviate.classes.init import Auth
-from weaviate.classes.query import MetadataQuery
+from weaviate.classes.query import MetadataQuery, Filter
 import weaviate.classes.config as wc
 from dotenv import load_dotenv
 load_dotenv()
 
-from fastapi import FastAPI, UploadFile, File as FastAPIFile
+from fastapi import FastAPI, UploadFile, File as FastAPIFile, Form
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List, Dict
@@ -19,7 +19,9 @@ import yaml
 
 # Langchain imports for Semantic Chunking
 from langchain_experimental.text_splitter import SemanticChunker
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_cohere import CohereEmbeddings
+from langchain_core.documents import Document
 
 app = FastAPI(title="Curious Fox RAG Service (Weaviate & Semantic Chunking)")
 app.add_middleware(
@@ -65,6 +67,7 @@ if weaviate_url and weaviate_api_key:
                     wc.Property(name="content", data_type=wc.DataType.TEXT),
                     wc.Property(name="source_name", data_type=wc.DataType.TEXT),
                     wc.Property(name="session_id", data_type=wc.DataType.TEXT),
+                    wc.Property(name="page_num", data_type=wc.DataType.INT),
                 ]
             )
         print(f"✅ Connected to Weaviate Cloud at {weaviate_url}")
@@ -99,6 +102,8 @@ class GenerateResponse(BaseModel):
     sources: List[Dict]
 
 upload_chunks: dict = {}
+uploaded_sources: dict = {}
+
 
 @app.post("/rag/generate")
 async def generate(request: QueryRequest):
@@ -120,7 +125,7 @@ async def generate(request: QueryRequest):
 
     session_chunks = upload_chunks.get(request.session_id, [])
     if session_chunks:
-        contexts.extend(session_chunks[:15])  # use more uploaded chunks
+        contexts.extend([c.get("content", str(c)) if isinstance(c, dict) else c for c in session_chunks[:15]])
         sources.append({"source_name": "Uploaded Document", "page_num": "", "url": None})
 
     if request.context_texts:
@@ -136,9 +141,11 @@ async def generate(request: QueryRequest):
         try:
             rag_docs = client.collections.get("RagDocuments")
             # Execute near_text search powered by Cohere vectors
+            # Filter by the current session_id to isolate user data
             response = rag_docs.query.near_text(
                 query=request.query,
                 limit=request.limit,
+                filters=Filter.by_property("session_id").equal(request.session_id),
                 return_metadata=MetadataQuery(distance=True)
             )
             
@@ -268,38 +275,43 @@ You MUST respond in EXACTLY this JSON format (no extra text):
         return SummaryResponse(summary="Great job! Keep it up!", score=60, strengths=[], improvements=[], misconceptions=[])
 
 @app.post("/rag/upload")
-async def upload_pdf(file: UploadFile = FastAPIFile(...), session_id: str = "default"):
+async def upload_pdf(file: UploadFile = FastAPIFile(...), session_id: str = Form("default")):
     """Upload a PDF and perform Semantic Chunking."""
     try:
         content = await file.read()
-        text = ""
+        documents = []
         try:
             import PyPDF2
             reader = PyPDF2.PdfReader(io.BytesIO(content))
-            for page in reader.pages:
+            for i, page in enumerate(reader.pages):
                 page_text = page.extract_text()
-                if page_text:
-                    text += page_text + "\n"
+                if page_text and page_text.strip():
+                    documents.append(Document(page_content=page_text, metadata={"page_num": i+1}))
         except ImportError:
             return {"error": "PyPDF2 is not installed"}
         
-        if not text.strip():
+        if not documents:
             return {"error": "Could not extract text from PDF", "chunks_count": 0}
         
-        print("Starting Semantic Chunking process...")
-        # Initialize LangChain Semantic Chunker
-        embeddings = CohereEmbeddings(cohere_api_key=cohere_api_key, model="embed-english-v3.0")
-        # Using percentile to split on semantic distance thresholds
-        text_splitter = SemanticChunker(embeddings, breakpoint_threshold_type="percentile")
+        print("Starting Chunking process (RecursiveCharacterTextSplitter)...")
+        # Initialize standard text splitter to avoid Cohere 429 TooManyRequests during semantic chunking
+        text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
         
-        docs = text_splitter.create_documents([text])
-        chunks = [doc.page_content for doc in docs]
+        docs = text_splitter.split_documents(documents)
         
-        print(f"Generated {len(chunks)} semantic chunks.")
+        print(f"Generated {len(docs)} semantic chunks.")
+        
+        chunks = [{"content": doc.page_content, "page_num": doc.metadata.get("page_num", 1), "source_name": file.filename} for doc in docs]
         
         if session_id not in upload_chunks:
             upload_chunks[session_id] = []
         upload_chunks[session_id].extend(chunks)
+        
+        if session_id not in uploaded_sources:
+            uploaded_sources[session_id] = []
+        if file.filename not in uploaded_sources[session_id]:
+            uploaded_sources[session_id].append(file.filename)
+
         
         # Insert into Weaviate
         if client:
@@ -308,9 +320,10 @@ async def upload_pdf(file: UploadFile = FastAPIFile(...), session_id: str = "def
                 for chunk in chunks:
                     batch.add_object(
                         properties={
-                            "content": chunk,
+                            "content": chunk["content"],
                             "source_name": file.filename,
-                            "session_id": session_id
+                            "session_id": session_id,
+                            "page_num": chunk["page_num"]
                         }
                     )
         
@@ -332,7 +345,84 @@ async def get_chunks(session_id: str):
 @app.delete("/rag/chunks/{session_id}")
 async def clear_chunks(session_id: str):
     upload_chunks.pop(session_id, None)
+    uploaded_sources.pop(session_id, None)
+    if client:
+        rag_docs = client.collections.get("RagDocuments")
+        rag_docs.data.delete_many(where=Filter.by_property("session_id").equal(session_id))
     return {"success": True}
+
+@app.get("/rag/sources/{session_id}")
+async def get_sources(session_id: str):
+    sources = uploaded_sources.get(session_id, [])
+    return {"session_id": session_id, "sources": sources}
+
+@app.delete("/rag/sources/{session_id}/{filename}")
+async def delete_source(session_id: str, filename: str):
+    if session_id in uploaded_sources and filename in uploaded_sources[session_id]:
+        uploaded_sources[session_id].remove(filename)
+    if session_id in upload_chunks:
+        upload_chunks[session_id] = [c for c in upload_chunks[session_id] if c.get("source_name") != filename]
+        if not uploaded_sources.get(session_id, []):
+            upload_chunks.pop(session_id, None)
+            
+    if client:
+        rag_docs = client.collections.get("RagDocuments")
+        rag_docs.data.delete_many(
+            where=Filter.by_property("session_id").equal(session_id) & Filter.by_property("source_name").equal(filename)
+        )
+    return {"success": True}
+
+class MindmapRequest(BaseModel):
+    session_id: str = "default"
+    filename: str
+
+@app.post("/rag/mindmap")
+async def generate_mindmap(request: MindmapRequest):
+    chunks = upload_chunks.get(request.session_id, [])
+    file_chunks = [c for c in chunks if c.get("source_name") == request.filename]
+    
+    print(f"Mindmap requested for {request.filename} (session: {request.session_id})")
+    print(f"Found {len(chunks)} total chunks for session. Found {len(file_chunks)} chunks for file.")
+    
+    if not file_chunks:
+        print("Available sources in this session:", set(c.get("source_name") for c in chunks))
+        return {"error": "No data found for this file."}
+        
+    # Combine chunks to send to LLM (limit to first ~20 chunks to avoid massive contexts, or summarize)
+    text_content = "\n".join([f"[Page {c['page_num']}] {c['content']}" for c in file_chunks[:30]])
+    
+    system_prompt = """You are an expert knowledge extractor. Extract a structured mindmap from the provided text.
+You MUST respond in EXACTLY this JSON format (no extra text, no markdown blocks):
+{
+  "nodes": [
+    {"id": "Concept1", "group": 1, "page_num": 1},
+    {"id": "Concept2", "group": 2, "page_num": 2}
+  ],
+  "links": [
+    {"source": "Concept1", "target": "Concept2", "label": "relates to"}
+  ]
+}
+Extract up to 15 key concepts as nodes, and connect them meaningfully."""
+
+    user_prompt = f"Extract a mindmap from this text:\n\n{text_content}"
+    
+    try:
+        groq_response = groq_client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}],
+            temperature=0.2, max_tokens=2000
+        )
+        import json
+        raw = groq_response.choices[0].message.content.strip()
+        if raw.startswith("```"):
+            raw = raw.split("```")[1]
+            if raw.startswith("json"): raw = raw[4:]
+            raw = raw.strip()
+        result = json.loads(raw)
+        return result
+    except Exception as e:
+        print("Mindmap error:", e)
+        return {"nodes": [{"id": "Error parsing document", "group": 1, "page_num": 1}], "links": []}
 
 if __name__ == "__main__":
     import uvicorn

@@ -3,6 +3,8 @@ import { chatApi, Chat, Message, UploadedSource } from '../services/chatApi';
 import Sidebar from '../components/Chat/Sidebar';
 import ChatArea from '../components/Chat/ChatArea';
 import SourceManager from '../components/Chat/SourceManager';
+import MindmapViewer from '../components/Chat/MindmapViewer';
+import PdfViewer from '../components/Chat/PdfViewer';
 
 interface ChatPageProps {
   isDarkMode: boolean;
@@ -25,6 +27,12 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   const [backendAvailable, setBackendAvailable] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const messagesRef = useRef<Message[]>([]);
+  
+  // PDF & Mindmap states
+  const [pdfFiles, setPdfFiles] = useState<Record<string, File>>({});
+  const [activeMindmap, setActiveMindmap] = useState<{ filename: string; data: any } | null>(null);
+  const [activePdfPage, setActivePdfPage] = useState<{ filename: string; pageNumber: number } | null>(null);
+  const [isMindmapLoading, setIsMindmapLoading] = useState(false);
 
   // Keep ref in sync with messages state
   useEffect(() => {
@@ -275,33 +283,72 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   const handleUpload = async (file: File) => {
     if (!currentChatId) return;
     try {
-      if (backendAvailable && currentChatId !== 'local-chat') {
-        const newSource = await chatApi.uploadFile(currentChatId, file);
-        setSources(prev => [...prev, newSource]);
-      } else {
-        // Direct upload to RAG backend
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('session_id', SESSION_ID);
-        const response = await fetch(RAG_UPLOAD_URL, {
-          method: 'POST',
-          body: formData,
-        });
-        const data = await response.json();
-        if (data.error) {
-          throw new Error(data.error);
-        }
-        // Add to local sources list for UI display
-        const localSource: UploadedSource = {
-          id: `local-src-${Date.now()}`,
-          source_name: file.name,
-          source_type: 'pdf',
-          created_at: new Date().toISOString(),
-        };
-        setSources(prev => [...prev, localSource]);
+      // Direct upload to RAG backend (using local session)
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('session_id', SESSION_ID);
+      const response = await fetch(RAG_UPLOAD_URL, {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await response.json();
+      if (data.error) {
+        throw new Error(data.error);
       }
+      
+      // Keep file in memory for local PDF viewing
+      setPdfFiles(prev => ({ ...prev, [file.name]: file }));
+
+      // Add to local sources list for UI display
+      const localSource: UploadedSource = {
+        id: `local-src-${Date.now()}`,
+        source_name: file.name,
+        source_type: 'pdf',
+        created_at: new Date().toISOString(),
+      };
+      setSources(prev => [...prev, localSource]);
+      
+      // Auto-trigger mindmap generation
+      handleViewMindmap(file.name);
     } catch (err) {
       console.error('Failed to upload file', err);
+    }
+  };
+
+  const handleDeleteSource = async (filename: string) => {
+    try {
+      await fetch(`${RAG_BASE_URL}/rag/sources/${SESSION_ID}/${filename}`, {
+        method: 'DELETE',
+      });
+      setSources(prev => prev.filter(s => s.source_name !== filename));
+      setPdfFiles(prev => {
+        const newFiles = { ...prev };
+        delete newFiles[filename];
+        return newFiles;
+      });
+    } catch (err) {
+      console.error('Failed to delete source', err);
+    }
+  };
+
+  const handleViewMindmap = async (filename: string) => {
+    setIsMindmapLoading(true);
+    try {
+      const response = await fetch(`${RAG_BASE_URL}/rag/mindmap`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: SESSION_ID, filename }),
+      });
+      const data = await response.json();
+      if (!data.error) {
+        setActiveMindmap({ filename, data });
+      } else {
+        console.error('Mindmap error:', data.error);
+      }
+    } catch (err) {
+      console.error('Failed to generate mindmap', err);
+    } finally {
+      setIsMindmapLoading(false);
     }
   };
   const handleRenameChat = async (chatId: string, newTitle: string) => {
@@ -340,12 +387,52 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
         onDismissSummary={handleDismissSummary}
         isSummaryLoading={isSummaryLoading}
       />
-      <SourceManager
-        chatId={currentChatId || ''}
-        sources={sources}
+      <SourceManager 
+        chatId={currentChatId || ''} 
+        sources={sources} 
         onUpload={handleUpload}
-        isDarkMode={isDarkMode}
+        onDelete={handleDeleteSource}
+        onViewMindmap={handleViewMindmap}
+        isDarkMode={isDarkMode} 
       />
+      
+      {/* Mindmap / PDF Overlay Modal */}
+      {(activeMindmap || activePdfPage || isMindmapLoading) && (
+        <div className="absolute inset-0 z-50 flex bg-black/50 backdrop-blur-sm p-8">
+          <div className={`w-full h-full rounded-2xl overflow-hidden shadow-2xl flex border ${isDarkMode ? 'border-white/20' : 'border-gray-300'}`}>
+            
+            {isMindmapLoading && !activeMindmap && (
+              <div className={`w-full h-full flex flex-col items-center justify-center ${isDarkMode ? 'bg-gray-900 text-white' : 'bg-white text-gray-900'}`}>
+                <div className="w-12 h-12 border-4 border-orange-500 border-t-transparent rounded-full animate-spin mb-4" />
+                <p className="font-bold text-lg">Generating Mindmap with AI...</p>
+                <p className="opacity-60 text-sm mt-2">Analyzing document semantics</p>
+              </div>
+            )}
+            
+            {activeMindmap && (
+              <div className={activePdfPage ? 'w-1/2' : 'w-full'}>
+                <MindmapViewer 
+                  data={activeMindmap.data} 
+                  onClose={() => { setActiveMindmap(null); setActivePdfPage(null); }}
+                  onNodeClick={(pageNum) => setActivePdfPage({ filename: activeMindmap.filename, pageNumber: pageNum })}
+                  isDarkMode={isDarkMode}
+                />
+              </div>
+            )}
+            
+            {activePdfPage && (
+              <div className={activeMindmap ? 'w-1/2 border-l border-white/10' : 'w-full'}>
+                <PdfViewer 
+                  file={pdfFiles[activePdfPage.filename] || null}
+                  pageNumber={activePdfPage.pageNumber}
+                  onClose={() => setActivePdfPage(null)}
+                  isDarkMode={isDarkMode}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
