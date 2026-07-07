@@ -133,6 +133,14 @@ Dr. Fox is not a chatbot — but a mentor AI who:
 - Encourages reflection
 - Adapts difficulty automatically
 
+## 🚀 "Extreme" Features (Recent Upgrades)
+
+- **Command Center Navigation**: A sleek, OS-like persistent left sidebar for easy traversal between all features.
+- **The Daily Fox Run**: A gamified, Tinder-style 3D swipeable flashcard mini-game for spaced repetition learning.
+- **Fox Pods**: An interactive AI-generated podcast player featuring a dynamic audio visualizer and "Hold to Interrupt" microphone logic.
+- **Fox Dens**: Multiplayer live co-op study lobbies for group learning, featuring active AI moderation by Dr. Fox.
+- **Persona Context Switching**: Seamless transitions between Dr. Fox (tutor clearing doubts) and Baby Fox (student asking naive questions to test you).
+
 ## 🛠️ Tech Stack (Indicative)
 
 - Frontend: HTML, CSS, JavaScript / React
