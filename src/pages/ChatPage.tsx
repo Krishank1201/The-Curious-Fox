@@ -31,7 +31,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   // PDF & Mindmap states
   const [pdfFiles, setPdfFiles] = useState<Record<string, File>>({});
   const [activeMindmap, setActiveMindmap] = useState<{ filename: string; data: any } | null>(null);
-  const [activePdfPage, setActivePdfPage] = useState<{ filename: string; pageNumber: number } | null>(null);
+  const [activePdfPage, setActivePdfPage] = useState<{ filename: string; pageNumber: number; searchText?: string } | null>(null);
   const [isMindmapLoading, setIsMindmapLoading] = useState(false);
 
   // Keep ref in sync with messages state
@@ -414,7 +414,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
                 <MindmapViewer 
                   data={activeMindmap.data} 
                   onClose={() => { setActiveMindmap(null); setActivePdfPage(null); }}
-                  onNodeClick={(pageNum) => setActivePdfPage({ filename: activeMindmap.filename, pageNumber: pageNum })}
+                  onNodeClick={(pageNum, searchText) => setActivePdfPage({ filename: activeMindmap.filename, pageNumber: pageNum, searchText })}
                   isDarkMode={isDarkMode}
                 />
               </div>
@@ -425,6 +425,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
                 <PdfViewer 
                   file={pdfFiles[activePdfPage.filename] || null}
                   pageNumber={activePdfPage.pageNumber}
+                  searchText={activePdfPage.searchText}
                   onClose={() => setActivePdfPage(null)}
                   isDarkMode={isDarkMode}
                 />

@@ -3,6 +3,8 @@ import cohere
 import requests
 import json
 import io
+import base64
+import uuid
 import weaviate
 from weaviate.classes.init import Auth
 from weaviate.classes.query import MetadataQuery, Filter
@@ -13,11 +15,17 @@ load_dotenv()
 from fastapi import FastAPI, UploadFile, File as FastAPIFile, Form
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from typing import List, Dict
+from typing import List, Dict, Optional
 from groq import Groq
 import yaml
+import networkx as nx
+import numpy as np
 
-# Langchain imports for Semantic Chunking
+# Document parsers
+import fitz  # PyMuPDF
+import mammoth
+
+# Langchain imports (kept for backward compat, semantic chunking now custom)
 from langchain_experimental.text_splitter import SemanticChunker
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_cohere import CohereEmbeddings
@@ -75,6 +83,373 @@ if weaviate_url and weaviate_api_key:
         print(f"⚠️ Failed to connect to Weaviate: {e}")
 else:
     print("⚠️ WEAVIATE_URL or WEAVIATE_API_KEY missing. Please configure them in .env")
+
+
+# ============================================================
+# SEMANTIC CHUNKING ENGINE (BGE-small-en-v1.5)
+# ============================================================
+
+_embedding_model = None
+
+def get_embedding_model():
+    """Lazy-load the sentence-transformer model for semantic chunking."""
+    global _embedding_model
+    if _embedding_model is None:
+        try:
+            from sentence_transformers import SentenceTransformer
+            print("📦 Loading BGE-small-en-v1.5 for semantic chunking...")
+            _embedding_model = SentenceTransformer("BAAI/bge-small-en-v1.5")
+            print("✅ BGE-small-en-v1.5 loaded successfully")
+        except Exception as e:
+            print(f"⚠️ Failed to load embedding model: {e}. Falling back to basic chunking.")
+            _embedding_model = None
+    return _embedding_model
+
+
+def split_into_sentences(text: str) -> List[str]:
+    """Split text into sentences using simple heuristics."""
+    import re
+    # Split on sentence-ending punctuation followed by space or newline
+    sentences = re.split(r'(?<=[.!?])\s+', text)
+    # Filter out empty strings and very short fragments
+    return [s.strip() for s in sentences if s.strip() and len(s.strip()) > 10]
+
+
+def semantic_chunk(text: str, page_num: int, threshold: float = 0.65, max_chunk_size: int = 1500) -> List[Dict]:
+    """
+    Perform semantic chunking: split text into sentences, embed them,
+    and split at points where cosine similarity between consecutive
+    sentence groups drops below threshold.
+    """
+    model = get_embedding_model()
+    sentences = split_into_sentences(text)
+
+    if not sentences:
+        return []
+
+    # Fallback to basic chunking if model not available or too few sentences
+    if model is None or len(sentences) < 3:
+        return [{
+            "content": text.strip(),
+            "page_num": page_num,
+            "chunk_id": str(uuid.uuid4())[:8]
+        }] if text.strip() else []
+
+    # Compute embeddings for all sentences
+    embeddings = model.encode(sentences, normalize_embeddings=True)
+
+    # Find breakpoints using cosine similarity between consecutive sentences
+    breakpoints = []
+    for i in range(1, len(embeddings)):
+        similarity = float(np.dot(embeddings[i - 1], embeddings[i]))
+        if similarity < threshold:
+            breakpoints.append(i)
+
+    # Build chunks from breakpoints
+    chunks = []
+    start = 0
+    for bp in breakpoints:
+        chunk_text = " ".join(sentences[start:bp]).strip()
+        if chunk_text:
+            # If chunk is too large, sub-split it
+            if len(chunk_text) > max_chunk_size:
+                sub_chunks = _subsplit_chunk(chunk_text, max_chunk_size)
+                for sc in sub_chunks:
+                    chunks.append({
+                        "content": sc,
+                        "page_num": page_num,
+                        "chunk_id": str(uuid.uuid4())[:8]
+                    })
+            else:
+                chunks.append({
+                    "content": chunk_text,
+                    "page_num": page_num,
+                    "chunk_id": str(uuid.uuid4())[:8]
+                })
+        start = bp
+
+    # Last chunk
+    remaining = " ".join(sentences[start:]).strip()
+    if remaining:
+        if len(remaining) > max_chunk_size:
+            sub_chunks = _subsplit_chunk(remaining, max_chunk_size)
+            for sc in sub_chunks:
+                chunks.append({
+                    "content": sc,
+                    "page_num": page_num,
+                    "chunk_id": str(uuid.uuid4())[:8]
+                })
+        else:
+            chunks.append({
+                "content": remaining,
+                "page_num": page_num,
+                "chunk_id": str(uuid.uuid4())[:8]
+            })
+
+    return chunks
+
+
+def _subsplit_chunk(text: str, max_size: int) -> List[str]:
+    """Split an oversized chunk into smaller pieces at sentence boundaries."""
+    sentences = split_into_sentences(text)
+    sub_chunks = []
+    current = []
+    current_len = 0
+    for s in sentences:
+        if current_len + len(s) > max_size and current:
+            sub_chunks.append(" ".join(current))
+            current = [s]
+            current_len = len(s)
+        else:
+            current.append(s)
+            current_len += len(s)
+    if current:
+        sub_chunks.append(" ".join(current))
+    return sub_chunks
+
+
+# ============================================================
+# DOCUMENT PARSERS (PyMuPDF for PDF, Mammoth for DOCX)
+# ============================================================
+
+def extract_pdf_content(content: bytes) -> List[Dict]:
+    """Extract text from PDF using PyMuPDF with semantic chunking."""
+    all_chunks = []
+    try:
+        doc = fitz.open(stream=content, filetype="pdf")
+        for page_idx in range(len(doc)):
+            page = doc[page_idx]
+            page_text = page.get_text("text")
+            if page_text and page_text.strip():
+                chunks = semantic_chunk(page_text, page_num=page_idx + 1)
+                all_chunks.extend(chunks)
+        doc.close()
+    except Exception as e:
+        print(f"PyMuPDF extraction error: {e}")
+    return all_chunks
+
+
+def extract_docx_content(content: bytes) -> List[Dict]:
+    """Extract text from DOCX using Mammoth with semantic chunking."""
+    all_chunks = []
+    try:
+        result = mammoth.extract_raw_text(io.BytesIO(content))
+        raw_text = result.value
+        if raw_text and raw_text.strip():
+            # DOCX doesn't have page numbers, use section index
+            paragraphs = [p.strip() for p in raw_text.split("\n\n") if p.strip()]
+            section_idx = 1
+            for para in paragraphs:
+                chunks = semantic_chunk(para, page_num=section_idx)
+                all_chunks.extend(chunks)
+                section_idx += 1
+    except Exception as e:
+        print(f"Mammoth extraction error: {e}")
+    return all_chunks
+
+
+# ============================================================
+# KNOWLEDGE GRAPH (NetworkX with Positive/Negative Edges)
+# ============================================================
+
+# In-memory storage for knowledge graphs per (session_id, filename)
+upload_graphs: Dict[str, nx.DiGraph] = {}
+
+
+def build_knowledge_graph(chunks: List[Dict], filename: str, session_id: str) -> nx.DiGraph:
+    """
+    Build a NetworkX hierarchical mindmap graph from document chunks.
+    Uses Groq LLM to generate a tree structure (Title -> Topics -> Subtopics).
+    """
+    G = nx.DiGraph()
+
+    if not chunks:
+        return G
+
+    try:
+        _extract_hierarchical_tree(G, chunks)
+    except Exception as e:
+        print(f"⚠️ Hierarchical tree detection failed: {e}")
+        # Fallback to sequential nodes if LLM fails
+        for i, chunk in enumerate(chunks[:10]):
+            node_id = f"chunk_{i}"
+            label = chunk["content"][:30].replace("\n", " ").strip() + "..."
+            G.add_node(node_id, label=label, page_num=chunk.get("page_num", 1), search_text=chunk["content"][:20].strip(), group=1)
+            if i > 0:
+                G.add_edge(f"chunk_{i-1}", node_id)
+
+    # Store the graph
+    graph_key = f"{session_id}|{filename}"
+    upload_graphs[graph_key] = G
+    print(f"📊 Hierarchical mindmap built: {G.number_of_nodes()} nodes, {G.number_of_edges()} edges")
+
+    return G
+
+def _extract_hierarchical_tree(G: nx.DiGraph, chunks: List[Dict]):
+    """
+    Use Groq LLM to generate a hierarchical tree of topics from chunks.
+    """
+    if not chunks:
+        return
+
+    # Take a representative sample (max ~25 chunks)
+    sample_chunks = chunks[:25] if len(chunks) > 25 else chunks
+
+    # Build a condensed text block for the LLM
+    chunk_summaries = []
+    for i, chunk in enumerate(sample_chunks):
+        short = chunk["content"][:800].replace("\n", " ").strip()
+        chunk_summaries.append(f"[chunk_{i}] (Page {chunk.get('page_num', '?')}): {short}")
+
+    chunks_text = "\n".join(chunk_summaries)
+
+    system_prompt = """You are a study mindmap generator. Given document chunks, create a hierarchical study mindmap.
+Output a JSON array of nodes representing the mindmap hierarchy.
+Each node MUST have:
+- "id": a unique string ID (e.g., "root", "topic_1", "subtopic_1_1")
+- "label": a short 2-5 word label for the mindmap node
+- "parent_id": the ID of the parent node (or null if it is the root document title node). There should be EXACTLY ONE root node with parent_id=null.
+- "chunk_id": the ID of the chunk (e.g., "chunk_0", "chunk_1") that this topic primarily comes from.
+- "search_text": a short exact text snippet (3-6 words) verbatim from the chunk that represents this node (used for PDF highlighting).
+- "summary": a concise 1-2 sentence paragraph explaining this specific concept, based on the chunk.
+
+Keep the hierarchy to 3 levels: Root -> Main Topics -> Subtopics. Limit to a total of 15-20 nodes max.
+IMPORTANT: Output ONLY a valid JSON array of node objects, no markdown formatting or extra text."""
+
+    user_prompt = f"Create a hierarchical mindmap for this document:\n\n{chunks_text}"
+
+    try:
+        response = groq_client.chat.completions.create(
+            model="llama-3.1-8b-instant",
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            temperature=0.2,
+            max_tokens=3000
+        )
+
+        raw = response.choices[0].message.content.strip()
+        if raw.startswith("```"):
+            raw = raw.split("```")[1]
+            if raw.startswith("json"):
+                raw = raw[4:]
+            raw = raw.strip()
+        if raw.endswith("```"):
+            raw = raw[:-3].strip()
+
+        nodes_data = json.loads(raw)
+
+        # Build NetworkX graph
+        for node in nodes_data:
+            node_id = node.get("id", str(uuid.uuid4()))
+            label = node.get("label", "Unknown")
+            parent_id = node.get("parent_id")
+            
+            # Find the actual chunk to get guaranteed exact text
+            raw_chunk_id = str(node.get("chunk_id", "0"))
+            
+            # Parse index from chunk_0, chunk_1, or just 1
+            try:
+                if "_" in raw_chunk_id:
+                    c_idx = int(raw_chunk_id.split("_")[1])
+                else:
+                    # Strip any non-numeric characters just in case
+                    import re
+                    numeric_part = re.sub(r'\D', '', raw_chunk_id)
+                    c_idx = int(numeric_part) if numeric_part else 0
+                    
+                target_chunk = sample_chunks[c_idx] if c_idx < len(sample_chunks) else sample_chunks[0]
+            except Exception as e:
+                print(f"Failed to parse chunk_id {raw_chunk_id}: {e}")
+                target_chunk = sample_chunks[0]
+                
+            page_num = target_chunk.get("page_num", 1)
+            print(f"Node '{label}' mapped to chunk index {c_idx if 'c_idx' in locals() else 0} -> Page {page_num}")
+            
+            search_text_llm = node.get("search_text", "")
+            if search_text_llm and search_text_llm.lower() in target_chunk["content"].lower():
+                search_text = search_text_llm
+            else:
+                # Take first 4 words of the chunk to guarantee a match if LLM hallucinated
+                search_text = " ".join(target_chunk["content"].split()[:4]).strip()
+
+            # Group 0 for root, 1 for main, 2 for subtopics
+            group = 0 if parent_id is None else 1
+            summary = node.get("summary", "")
+            
+            G.add_node(node_id, label=label, page_num=page_num, search_text=search_text, group=group, summary=summary)
+            
+            if parent_id and parent_id != node_id:
+                # Add edge from parent to child
+                G.add_edge(parent_id, node_id)
+                
+        # Fix groups by depth
+        try:
+            root = [n for n, d in G.in_degree() if d == 0]
+            if root:
+                lengths = nx.single_source_shortest_path_length(G, root[0])
+                for n, depth in lengths.items():
+                    G.nodes[n]["group"] = depth
+        except Exception:
+            pass
+
+    except Exception as e:
+        print(f"  ⚠️ LLM hierarchy generation error: {e}")
+        raise e
+
+def graph_to_json(G: nx.DiGraph, doc_id: str = "document") -> Dict:
+    """Convert NetworkX graph to the JSON format expected by React Flow/Dagre."""
+    nodes = []
+    root_id = ""
+    
+    # Identify root (node with in_degree 0)
+    for n, d in G.in_degree():
+        if d == 0:
+            root_id = G.nodes[n].get("label", n)
+            break
+            
+    for node_id, data in G.nodes(data=True):
+        label = data.get("label", node_id)
+        if not root_id:
+            root_id = label
+            
+        group = data.get("group", 1)
+        # Type for icon rendering on frontend
+        node_type = "document" if group == 0 else ("table" if group == 1 else "default")
+        
+        nodes.append({
+            "id": label,
+            "type": node_type,
+            "label": label,
+            "content": data.get("search_text", ""),
+            "preview": data.get("summary", data.get("search_text", "")),
+            "page": data.get("page_num", 1),
+            "level": group,
+            "heading_level": group,
+        })
+
+    edges = []
+    for source, target, data in G.edges(data=True):
+        # Map node IDs to labels for display
+        source_label = G.nodes[source].get("label", source)
+        target_label = G.nodes[target].get("label", target)
+        edges.append({
+            "source": source_label,
+            "target": target_label,
+        })
+
+    return {
+        "doc_id": doc_id,
+        "root_id": root_id,
+        "nodes": nodes,
+        "edges": edges
+    }
+
+
+# ============================================================
+# EXISTING LOGIC (preserved)
+# ============================================================
 
 def is_likely_ai_generated(text: str) -> bool:
     text_lower = text.lower()
@@ -274,45 +649,48 @@ You MUST respond in EXACTLY this JSON format (no extra text):
     except Exception as e:
         return SummaryResponse(summary="Great job! Keep it up!", score=60, strengths=[], improvements=[], misconceptions=[])
 
+
+# ============================================================
+# UPLOAD ENDPOINT (upgraded with semantic chunking + graph)
+# ============================================================
+
 @app.post("/rag/upload")
-async def upload_pdf(file: UploadFile = FastAPIFile(...), session_id: str = Form("default")):
-    """Upload a PDF and perform Semantic Chunking."""
+async def upload_file(file: UploadFile = FastAPIFile(...), session_id: str = Form("default")):
+    """Upload a PDF or DOCX: extract with PyMuPDF/Mammoth, semantic chunk, build knowledge graph."""
     try:
         content = await file.read()
-        documents = []
-        try:
-            import PyPDF2
-            reader = PyPDF2.PdfReader(io.BytesIO(content))
-            for i, page in enumerate(reader.pages):
-                page_text = page.extract_text()
-                if page_text and page_text.strip():
-                    documents.append(Document(page_content=page_text, metadata={"page_num": i+1}))
-        except ImportError:
-            return {"error": "PyPDF2 is not installed"}
-        
-        if not documents:
-            return {"error": "Could not extract text from PDF", "chunks_count": 0}
-        
-        print("Starting Chunking process (RecursiveCharacterTextSplitter)...")
-        # Initialize standard text splitter to avoid Cohere 429 TooManyRequests during semantic chunking
-        text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
-        
-        docs = text_splitter.split_documents(documents)
-        
-        print(f"Generated {len(docs)} semantic chunks.")
-        
-        chunks = [{"content": doc.page_content, "page_num": doc.metadata.get("page_num", 1), "source_name": file.filename} for doc in docs]
-        
+        filename = file.filename or "unknown"
+        ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+
+        # Extract content based on file type
+        if ext == "pdf":
+            print(f"📄 Extracting PDF with PyMuPDF: {filename}")
+            chunks = extract_pdf_content(content)
+        elif ext in ("docx", "doc"):
+            print(f"📝 Extracting DOCX with Mammoth: {filename}")
+            chunks = extract_docx_content(content)
+        else:
+            return {"error": f"Unsupported file type: .{ext}. Please upload PDF or DOCX."}
+
+        if not chunks:
+            return {"error": "Could not extract text from document", "chunks_count": 0}
+
+        print(f"✂️ Semantic chunking produced {len(chunks)} chunks")
+
+        # Add source_name to each chunk
+        for chunk in chunks:
+            chunk["source_name"] = filename
+
+        # Store chunks in memory
         if session_id not in upload_chunks:
             upload_chunks[session_id] = []
         upload_chunks[session_id].extend(chunks)
-        
+
         if session_id not in uploaded_sources:
             uploaded_sources[session_id] = []
-        if file.filename not in uploaded_sources[session_id]:
-            uploaded_sources[session_id].append(file.filename)
+        if filename not in uploaded_sources[session_id]:
+            uploaded_sources[session_id].append(filename)
 
-        
         # Insert into Weaviate
         if client:
             rag_docs = client.collections.get("RagDocuments")
@@ -321,20 +699,27 @@ async def upload_pdf(file: UploadFile = FastAPIFile(...), session_id: str = Form
                     batch.add_object(
                         properties={
                             "content": chunk["content"],
-                            "source_name": file.filename,
+                            "source_name": filename,
                             "session_id": session_id,
-                            "page_num": chunk["page_num"]
+                            "page_num": chunk.get("page_num", 1),
                         }
                     )
-        
+
+        # Build knowledge graph (async-friendly but runs synchronously for simplicity)
+        print(f"🧠 Building knowledge graph for {filename}...")
+        build_knowledge_graph(chunks, filename, session_id)
+
         return {
             "success": True,
-            "filename": file.filename,
+            "filename": filename,
             "chunks_count": len(chunks),
-            "total_chunks": len(upload_chunks[session_id])
+            "total_chunks": len(upload_chunks[session_id]),
+            "chunking_method": "semantic",
         }
     except Exception as e:
         print(f"Upload error: {e}")
+        import traceback
+        traceback.print_exc()
         return {"error": str(e)}
 
 @app.get("/rag/chunks/{session_id}")
@@ -346,6 +731,10 @@ async def get_chunks(session_id: str):
 async def clear_chunks(session_id: str):
     upload_chunks.pop(session_id, None)
     uploaded_sources.pop(session_id, None)
+    # Clean up graphs for this session
+    keys_to_remove = [k for k in upload_graphs if k.startswith(f"{session_id}|")]
+    for k in keys_to_remove:
+        upload_graphs.pop(k, None)
     if client:
         rag_docs = client.collections.get("RagDocuments")
         rag_docs.data.delete_many(where=Filter.by_property("session_id").equal(session_id))
@@ -364,6 +753,9 @@ async def delete_source(session_id: str, filename: str):
         upload_chunks[session_id] = [c for c in upload_chunks[session_id] if c.get("source_name") != filename]
         if not uploaded_sources.get(session_id, []):
             upload_chunks.pop(session_id, None)
+    # Remove graph
+    graph_key = f"{session_id}|{filename}"
+    upload_graphs.pop(graph_key, None)
             
     if client:
         rag_docs = client.collections.get("RagDocuments")
@@ -372,57 +764,63 @@ async def delete_source(session_id: str, filename: str):
         )
     return {"success": True}
 
+
+# ============================================================
+# MINDMAP ENDPOINT (now serves pre-built knowledge graph)
+# ============================================================
+
 class MindmapRequest(BaseModel):
     session_id: str = "default"
     filename: str
 
 @app.post("/rag/mindmap")
 async def generate_mindmap(request: MindmapRequest):
+    """Return the pre-built knowledge graph for a document."""
+    graph_key = f"{request.session_id}|{request.filename}"
+    
+    print(f"Mindmap requested for {request.filename} (session: {request.session_id})")
+    
+    # Check if we have a pre-built graph
+    if graph_key in upload_graphs:
+        G = upload_graphs[graph_key]
+        result = graph_to_json(G, request.filename)
+        
+        # Add graph stats
+        negative_edges = len([e for _, _, e in G.edges(data=True) if e.get("polarity") == "negative"])
+        positive_edges = G.number_of_edges() - negative_edges
+        result["stats"] = {
+            "total_nodes": G.number_of_nodes(),
+            "positive_edges": positive_edges,
+            "negative_edges": negative_edges,
+        }
+        
+        print(f"  📊 Serving graph: {G.number_of_nodes()} nodes, {positive_edges} positive + {negative_edges} negative edges")
+        return result
+    
+    # Fallback: try to build graph from existing chunks
     chunks = upload_chunks.get(request.session_id, [])
     file_chunks = [c for c in chunks if c.get("source_name") == request.filename]
     
-    print(f"Mindmap requested for {request.filename} (session: {request.session_id})")
-    print(f"Found {len(chunks)} total chunks for session. Found {len(file_chunks)} chunks for file.")
+    print(f"  No pre-built graph found. Found {len(file_chunks)} chunks for file.")
     
     if not file_chunks:
-        print("Available sources in this session:", set(c.get("source_name") for c in chunks))
+        print("  Available sources:", set(c.get("source_name") for c in chunks))
         return {"error": "No data found for this file."}
-        
-    # Combine chunks to send to LLM (limit to first ~20 chunks to avoid massive contexts, or summarize)
-    text_content = "\n".join([f"[Page {c['page_num']}] {c['content']}" for c in file_chunks[:30]])
     
-    system_prompt = """You are an expert knowledge extractor. Extract a structured mindmap from the provided text.
-You MUST respond in EXACTLY this JSON format (no extra text, no markdown blocks):
-{
-  "nodes": [
-    {"id": "Concept1", "group": 1, "page_num": 1},
-    {"id": "Concept2", "group": 2, "page_num": 2}
-  ],
-  "links": [
-    {"source": "Concept1", "target": "Concept2", "label": "relates to"}
-  ]
-}
-Extract up to 15 key concepts as nodes, and connect them meaningfully."""
+    # Build graph on-the-fly
+    G = build_knowledge_graph(file_chunks, request.filename, request.session_id)
+    result = graph_to_json(G, request.filename)
+    
+    negative_edges = len([e for _, _, e in G.edges(data=True) if e.get("polarity") == "negative"])
+    positive_edges = G.number_of_edges() - negative_edges
+    result["stats"] = {
+        "total_nodes": G.number_of_nodes(),
+        "positive_edges": positive_edges,
+        "negative_edges": negative_edges,
+    }
+    
+    return result
 
-    user_prompt = f"Extract a mindmap from this text:\n\n{text_content}"
-    
-    try:
-        groq_response = groq_client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
-            messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}],
-            temperature=0.2, max_tokens=2000
-        )
-        import json
-        raw = groq_response.choices[0].message.content.strip()
-        if raw.startswith("```"):
-            raw = raw.split("```")[1]
-            if raw.startswith("json"): raw = raw[4:]
-            raw = raw.strip()
-        result = json.loads(raw)
-        return result
-    except Exception as e:
-        print("Mindmap error:", e)
-        return {"nodes": [{"id": "Error parsing document", "group": 1, "page_num": 1}], "links": []}
 
 if __name__ == "__main__":
     import uvicorn

@@ -38,8 +38,8 @@ const SourceManager: React.FC<SourceManagerProps> = ({ chatId, sources, onUpload
             : 'border-orange-200 hover:border-orange-500 hover:bg-orange-50'
         }`}>
           <Upload size={18} />
-          <span className="text-sm font-medium">Upload PDF</span>
-          <input type="file" accept=".pdf" onChange={handleFileChange} className="hidden" disabled={isUploading} />
+          <span className="text-sm font-medium">Upload PDF/DOCX</span>
+          <input type="file" accept=".pdf,.docx,.doc" onChange={handleFileChange} className="hidden" disabled={isUploading} />
         </label>
         {isUploading && <p className="text-xs text-center mt-2 opacity-60">Uploading & processing...</p>}
       </div>
@@ -68,7 +68,7 @@ const SourceManager: React.FC<SourceManagerProps> = ({ chatId, sources, onUpload
         ))}
         {sources.length === 0 && (
           <div className="text-center text-xs opacity-50 mt-8">
-            No uploaded sources. Add PDFs to enhance answers.
+            No uploaded sources. Add PDFs or DOCXs to enhance answers.
           </div>
         )}
       </div>
