@@ -9,9 +9,11 @@ interface NavbarProps {
   onLogout: () => void;
   isDarkMode: boolean;
   toggleTheme: () => void;
+  onToggleChat?: () => void;
+  isChatOpen?: boolean;
 }
 
-const Navbar: React.FC<NavbarProps> = ({ user, onLogout, isDarkMode, toggleTheme }) => {
+const Navbar: React.FC<NavbarProps> = ({ user, onLogout, isDarkMode, toggleTheme, onToggleChat, isChatOpen }) => {
   const navigate = useNavigate();
 
   return (
@@ -42,18 +44,20 @@ const Navbar: React.FC<NavbarProps> = ({ user, onLogout, isDarkMode, toggleTheme
             {isDarkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
           </button>
 
-          {/* Chat Button */}
+          {/* Chat Button (Toggles Sidebar) */}
           <button
-            onClick={() => navigate('/chat')}
+            onClick={() => onToggleChat ? onToggleChat() : navigate('/chat')}
             className={`flex items-center gap-2 px-3.5 py-2 rounded-xl transition-all duration-200 border active:scale-95 ${
-              isDarkMode 
-                ? 'bg-orange-500/10 border-orange-500/20 hover:bg-orange-500/20 text-orange-400 hover:text-orange-300 shadow-md shadow-orange-500/5' 
-                : 'bg-orange-50 border-orange-200 hover:bg-orange-100 text-orange-600 hover:text-orange-700 shadow-sm'
+              isChatOpen 
+                ? 'bg-orange-500 text-white border-orange-600 shadow-md shadow-orange-500/20' 
+                : isDarkMode 
+                  ? 'bg-orange-500/10 border-orange-500/20 hover:bg-orange-500/20 text-orange-400 hover:text-orange-300 shadow-md shadow-orange-500/5' 
+                  : 'bg-orange-50 border-orange-200 hover:bg-orange-100 text-orange-600 hover:text-orange-700 shadow-sm'
             }`}
-            title="Chat with Dr. Fox"
+            title={isChatOpen ? 'Close Chat' : 'Chat with Dr. Fox'}
           >
             <MessageCircle className="w-5 h-5 shrink-0" />
-            <span className="text-sm font-bold hidden sm:inline">Chat</span>
+            <span className="text-sm font-bold hidden sm:inline">Dr. Fox</span>
           </button>
 
           {user && (

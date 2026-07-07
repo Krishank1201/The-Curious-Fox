@@ -8,10 +8,13 @@ import SubjectView from './components/SubjectView';
 import ModuleView from './components/ModuleView';
 import TopicDetail from './components/TopicDetail';
 import QuizPlatform from './components/QuizPlatform';
+import DailyRun from './components/DailyRun/DailyRun';
+import FoxDens from './components/FoxDens/FoxDens';
+import FoxPods from './components/FoxPods/FoxPods';
 import RewardsPage from './components/RewardsPage';
 import AssessmentFlow from './components/Assessment/AssessmentFlow';
-import ChatPage from './pages/ChatPage';
 import LearnerProfile from './components/LearnerProfile';
+import UnifiedDashboard from './layouts/UnifiedDashboard';
 import { AnimatePresence } from 'framer-motion';
 import { initializeUserPoints, getStoredUser } from './services/pointsManager';
 import learnerStateService from './services/learnerStateService';
@@ -90,73 +93,67 @@ const App: React.FC = () => {
     }
   };
 
-  const themeClass = isDarkMode ? 'bg-black text-white' : 'bg-slate-50 text-black';
-
   return (
     <Router>
-      <div className={`min-h-screen transition-colors duration-500 ${themeClass}`}>
-        <Navbar
-          user={user}
-          onLogout={handleLogout}
-          isDarkMode={isDarkMode}
-          toggleTheme={toggleTheme}
-        />
-
-        <main className="container mx-auto px-4 pb-20 pt-24">
-          <AnimatePresence mode="wait">
-            <Routes>
-              <Route
-                path="/auth"
-                element={user ? <Navigate to="/" /> : <AuthForm onAuthSuccess={handleLogin} isDarkMode={isDarkMode} />}
-              />
-
-              <Route
-                path="/"
-                element={user ? <Home isDarkMode={isDarkMode} user={user} /> : <Navigate to="/auth" />}
-              />
-
-              <Route
-                path="/assessment"
-                element={user ? <AssessmentFlow onComplete={handleAssessmentComplete} isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
-              />
-
-              <Route
-                path="/subject/:subjectId"
-                element={user ? <SubjectView isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
-              />
-
-              <Route
-                path="/subject/:subjectId/module/:moduleId"
-                element={user ? <ModuleView isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
-              />
-
-              <Route
-                path="/topic/:topicId"
-                element={user ? <TopicDetail isDarkMode={isDarkMode} user={user} onUserUpdate={setUser} /> : <Navigate to="/auth" />}
-              />
-
-              <Route
-                path="/quiz"
-                element={user ? <QuizPlatform isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
-              />
-
-              <Route
-                path="/rewards"
-                element={user ? <RewardsPage user={user} isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
-              />
-
-              <Route
-                path="/chat"
-                element={user ? <ChatPage isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
-              />
-              <Route
-                path="/profile"
-                element={user ? <LearnerProfile userId={user.usn || user.email} isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
-              />
-            </Routes>
-          </AnimatePresence>
-        </main>
-      </div>
+      <UnifiedDashboard 
+        user={user} 
+        onLogout={handleLogout} 
+        isDarkMode={isDarkMode} 
+        toggleTheme={toggleTheme}
+      >
+        <AnimatePresence mode="wait">
+          <Routes>
+            <Route
+              path="/auth"
+              element={user ? <Navigate to="/" /> : <AuthForm onAuthSuccess={handleLogin} isDarkMode={isDarkMode} />}
+            />
+            <Route
+              path="/"
+              element={user ? <Home isDarkMode={isDarkMode} user={user} /> : <Navigate to="/auth" />}
+            />
+            <Route
+              path="/assessment"
+              element={user ? <AssessmentFlow onComplete={handleAssessmentComplete} isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
+            />
+            <Route
+              path="/subject/:subjectId"
+              element={user ? <SubjectView isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
+            />
+            <Route
+              path="/subject/:subjectId/module/:moduleId"
+              element={user ? <ModuleView isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
+            />
+            <Route
+              path="/topic/:topicId"
+              element={user ? <TopicDetail isDarkMode={isDarkMode} user={user} onUserUpdate={setUser} /> : <Navigate to="/auth" />}
+            />
+            <Route
+              path="/quiz"
+              element={user ? <QuizPlatform isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
+            />
+            <Route
+              path="/daily-run"
+              element={user ? <DailyRun isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
+            />
+            <Route
+              path="/dens"
+              element={user ? <FoxDens isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
+            />
+            <Route
+              path="/pods"
+              element={user ? <FoxPods isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
+            />
+            <Route
+              path="/rewards"
+              element={user ? <RewardsPage user={user} isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
+            />
+            <Route
+              path="/profile"
+              element={user ? <LearnerProfile userId={user.usn || user.email} isDarkMode={isDarkMode} /> : <Navigate to="/auth" />}
+            />
+          </Routes>
+        </AnimatePresence>
+      </UnifiedDashboard>
     </Router>
   );
 };

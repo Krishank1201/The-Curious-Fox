@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, User, Bot } from 'lucide-react';
+import { ChevronDown, ChevronUp, User, Bot, ExternalLink } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
+import { useNavigate } from 'react-router-dom';
 
 interface MessageBubbleProps {
   role: 'user' | 'assistant';
@@ -11,6 +12,26 @@ interface MessageBubbleProps {
 
 const MessageBubble: React.FC<MessageBubbleProps> = ({ role, content, sources, isDarkMode }) => {
   const [showSources, setShowSources] = useState(false);
+  const navigate = useNavigate();
+
+  // Parse navigation tags: [NAVIGATE:/path]
+  let displayContent = content;
+  let navPath = '';
+  const navRegex = /\[NAVIGATE:(.*?)\]/;
+  const match = displayContent.match(navRegex);
+  
+  if (match) {
+    navPath = match[1];
+    displayContent = displayContent.replace(navRegex, '').trim();
+  }
+
+  const handleNavigate = () => {
+    if (navPath) {
+      navigate(navPath);
+      // We could optionally close the chat panel here if we passed down an onClose prop,
+      // but navigating will already change the background page.
+    }
+  };
 
   return (
     <div className={`flex gap-3 ${role === 'user' ? 'justify-end' : 'justify-start'}`}>
@@ -25,29 +46,8 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ role, content, sources, i
           : `${isDarkMode ? 'bg-white/10' : 'bg-orange-50'} rounded-tl-none`
       }`}>
         <div className="text-sm leading-7 space-y-3 break-words whitespace-pre-wrap max-w-none">
-          <ReactMarkdown>{content}</ReactMarkdown>
+          <ReactMarkdown>{displayContent}</ReactMarkdown>
         </div>
-        {role === 'assistant' && sources && sources.length > 0 && (
-          <div className="mt-2">
-            <button
-              onClick={() => setShowSources(!showSources)}
-              className="text-xs flex items-center gap-1 text-orange-400 hover:text-orange-300 transition-colors"
-            >
-              {showSources ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-              {showSources ? 'Hide sources' : 'Show sources'}
-            </button>
-            {showSources && (
-              <div className="mt-2 text-xs space-y-1 text-white/70">
-                {sources.map((src, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <span className="w-1.5 h-1.5 bg-orange-400 rounded-full"></span>
-                    <span>{src.source_name}{src.page_num ? `, page ${src.page_num}` : ''}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
       </div>
       {role === 'user' && (
         <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-orange-500 shrink-0">

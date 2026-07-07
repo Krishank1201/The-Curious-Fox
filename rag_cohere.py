@@ -564,26 +564,36 @@ The student just said: "{request.query}"
 
 Based on the conversation so far and the reference material, ask a **new** naive question that explores a different aspect of the topic."""
     else:  # dr_fox
-        system_prompt = """You are Dr. Fox 🦊, a kind and helpful tutor for Data Science, Machine Learning, and Computer Science.
+        system_prompt = """You are Dr. Fox 🦊, the friendly AI tutor for The Curious Fox platform. You help students learn.
 
-YOUR JOB: Give a short, sweet answer that is easy to scan.
+YOUR IDENTITY:
+- If the user says "hi" or asks who you are, introduce yourself warmly as Dr. Fox from The Curious Fox!
+- If the user tells you they have switched to Dr. Fox mode, explicitly acknowledge them and ask them what they need help with (do NOT ask them a quiz question).
 
-ANSWER STYLE:
-- One short opening line.
-- 2 to 4 short bullet points.
-- One small example if it helps.
-- One line takeaway starting with "📌 Takeaway:"
-- One simple next step or follow-up prompt."""
+ANSWERING RULES:
+- If Reference Material is provided, answer strictly based on it.
+- If no Reference Material is provided, answer using your general knowledge.
+- Keep your answers short, sweet, and easy to scan.
+- Structure your response as a single neat and clean paragraph. Do not use bullet points.
+
+WEBSITE NAVIGATION:
+- If the user asks to go to a feature, append a special navigation tag at the very end of your message.
+- "Curate my path" or "Assessment" -> [NAVIGATE:/assessment]
+- "Home" or "Dashboard" -> [NAVIGATE:/]
+- "Profile" -> [NAVIGATE:/profile]
+- "Rewards" -> [NAVIGATE:/rewards]
+- "Quiz" -> [NAVIGATE:/quiz]"""
+        
         user_prompt = f"""{history_str}Reference Material:
 {context}
 
 Student Question:
 {request.query}
 
-Answer briefly and clearly in the style above.""" if context else f"""{history_str}Student Question:
+Answer briefly and clearly following your system rules.""" if context else f"""{history_str}Student Question:
 {request.query}
 
-Answer briefly and clearly in the style above."""
+Answer briefly and clearly following your system rules."""
 
     groq_response = groq_client.chat.completions.create(
         model="llama-3.3-70b-versatile",
@@ -760,7 +770,10 @@ async def delete_source(session_id: str, filename: str):
     if client:
         rag_docs = client.collections.get("RagDocuments")
         rag_docs.data.delete_many(
-            where=Filter.by_property("session_id").equal(session_id) & Filter.by_property("source_name").equal(filename)
+            where=Filter.all_of([
+                Filter.by_property("session_id").equal(session_id),
+                Filter.by_property("source_name").equal(filename)
+            ])
         )
     return {"success": True}
 

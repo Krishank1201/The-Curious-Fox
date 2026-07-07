@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { chatApi, Chat, Message, UploadedSource } from '../services/chatApi';
-import Sidebar from '../components/Chat/Sidebar';
-import ChatArea from '../components/Chat/ChatArea';
-import SourceManager from '../components/Chat/SourceManager';
-import MindmapViewer from '../components/Chat/MindmapViewer';
-import PdfViewer from '../components/Chat/PdfViewer';
+import { chatApi, Chat, Message, UploadedSource } from '../../services/chatApi';
+import Sidebar from './Sidebar';
+import ChatArea from './ChatArea';
+import SourceManager from './SourceManager';
+import MindmapViewer from './MindmapViewer';
+import PdfViewer from './PdfViewer';
 
 interface ChatPageProps {
   isDarkMode: boolean;
@@ -17,7 +17,7 @@ const RAG_SUMMARY_URL = `${RAG_BASE_URL}/rag/baby-fox-summary`;
 const SESSION_ID = `session-${Date.now()}`;
 const SUMMARY_INTERVAL = 5; // Show summary every N baby fox exchanges
 
-const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
+const ChatPanel: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   const [chats, setChats] = useState<Chat[]>([]);
   const [currentChatId, setCurrentChatId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -45,6 +45,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
     summary: string; score: number; strengths: string[]; improvements: string[]; misconceptions: string[]; round: number;
   } | null>(null);
   const [isSummaryLoading, setIsSummaryLoading] = useState(false);
+  
   // For direct mode: keep local message history when Supabase backend is unavailable
   const localIdCounter = useRef(0);
 
@@ -147,9 +148,11 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
     }
   };
 
-  const handleSendMessage = async (content: string) => {
+  const handleSendMessage = async (content: string, overrideMode?: 'dr_fox' | 'baby_fox') => {
     setError(null);
     setIsLoading(true);
+
+    const activeMode = overrideMode || mode;
 
     // Add user message immediately (optimistic)
     const userMsgId = `local-user-${++localIdCounter.current}`;
@@ -164,13 +167,13 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
     try {
       if (backendAvailable && currentChatId && currentChatId !== 'local-chat') {
         // Full flow: Express → Supabase → RAG
-        const assistantMsg = await chatApi.sendMessage(currentChatId, content);
+        const assistantMsg = await chatApi.sendMessage(currentChatId, content, activeMode);
         await loadMessages(currentChatId);
       } else {
         // Direct RAG fallback: call Python backend directly
         // Build conversation history for context
         const conversationHistory = messages.slice(-6).map(m => 
-          `${m.role === 'user' ? 'Student' : (mode === 'baby_fox' ? 'Baby Fox' : 'Dr. Fox')}: ${m.content}`
+          `${m.role === 'user' ? 'Student' : (activeMode === 'baby_fox' ? 'Baby Fox' : 'Dr. Fox')}: ${m.content}`
         );
         conversationHistory.push(`Student: ${content}`);
 
@@ -180,7 +183,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
           body: JSON.stringify({
             query: content,
             limit: 10,
-            mode: mode,
+            mode: activeMode,
             context_texts: conversationHistory,
             session_id: SESSION_ID,
           }),
@@ -278,6 +281,13 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
         console.error('Failed to update mode on server', err);
       }
     }
+
+    // Automatically trigger a message to the AI to announce the mode switch
+    if (newMode === 'baby_fox') {
+      handleSendMessage("I want to switch to Baby Fox mode! Please act as a curious student and start asking me questions so I can practice explaining things.", newMode);
+    } else {
+      handleSendMessage("I want to switch to Dr. Fox mode! Please act as my expert tutor and help clear any doubts I have.", newMode);
+    }
   };
 
   const handleUpload = async (file: File) => {
@@ -366,7 +376,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   };
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] rounded-2xl overflow-hidden glass-card border border-white/10">
+    <div className={`flex h-full w-full rounded-[2rem] overflow-hidden ${isDarkMode ? 'bg-black/90' : 'bg-slate-50/90'}`}>
       <Sidebar
         chats={chats}
         currentChatId={currentChatId}
@@ -398,8 +408,8 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
       
       {/* Mindmap / PDF Overlay Modal */}
       {(activeMindmap || activePdfPage || isMindmapLoading) && (
-        <div className="absolute inset-0 z-50 flex bg-black/50 backdrop-blur-sm p-8">
-          <div className={`w-full h-full rounded-2xl overflow-hidden shadow-2xl flex border ${isDarkMode ? 'border-white/20' : 'border-gray-300'}`}>
+        <div className="fixed inset-0 z-[100] flex bg-black/60 backdrop-blur-md p-4 md:p-12">
+          <div className={`w-full h-full rounded-3xl overflow-hidden shadow-2xl flex border ${isDarkMode ? 'border-white/10' : 'border-gray-300'}`}>
             
             {isMindmapLoading && !activeMindmap && (
               <div className={`w-full h-full flex flex-col items-center justify-center ${isDarkMode ? 'bg-gray-900 text-white' : 'bg-white text-gray-900'}`}>
@@ -438,4 +448,4 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   );
 };
 
-export default ChatPage;
+export default ChatPanel;
