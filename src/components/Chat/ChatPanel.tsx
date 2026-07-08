@@ -14,7 +14,6 @@ const RAG_BASE_URL = import.meta.env.VITE_RAG_URL || 'http://127.0.0.1:5002';
 const RAG_URL = `${RAG_BASE_URL}/rag/generate`;
 const RAG_UPLOAD_URL = `${RAG_BASE_URL}/rag/upload`;
 const RAG_SUMMARY_URL = `${RAG_BASE_URL}/rag/baby-fox-summary`;
-const SESSION_ID = `session-${Date.now()}`;
 const SUMMARY_INTERVAL = 5; // Show summary every N baby fox exchanges
 
 const ChatPanel: React.FC<ChatPageProps> = ({ isDarkMode }) => {
@@ -185,7 +184,7 @@ const ChatPanel: React.FC<ChatPageProps> = ({ isDarkMode }) => {
             limit: 10,
             mode: activeMode,
             context_texts: conversationHistory,
-            session_id: SESSION_ID,
+            session_id: currentChatId,
           }),
         });
 
@@ -296,7 +295,7 @@ const ChatPanel: React.FC<ChatPageProps> = ({ isDarkMode }) => {
       // Direct upload to RAG backend (using local session)
       const formData = new FormData();
       formData.append('file', file);
-      formData.append('session_id', SESSION_ID);
+      formData.append('session_id', currentChatId);
       const response = await fetch(RAG_UPLOAD_URL, {
         method: 'POST',
         body: formData,
@@ -326,8 +325,9 @@ const ChatPanel: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   };
 
   const handleDeleteSource = async (filename: string) => {
+    if (!currentChatId) return;
     try {
-      await fetch(`${RAG_BASE_URL}/rag/sources/${SESSION_ID}/${filename}`, {
+      await fetch(`${RAG_BASE_URL}/rag/sources/${currentChatId}/${filename}`, {
         method: 'DELETE',
       });
       setSources(prev => prev.filter(s => s.source_name !== filename));
@@ -342,12 +342,13 @@ const ChatPanel: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   };
 
   const handleViewMindmap = async (filename: string) => {
+    if (!currentChatId) return;
     setIsMindmapLoading(true);
     try {
       const response = await fetch(`${RAG_BASE_URL}/rag/mindmap`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: SESSION_ID, filename }),
+        body: JSON.stringify({ session_id: currentChatId, filename }),
       });
       const data = await response.json();
       if (!data.error) {

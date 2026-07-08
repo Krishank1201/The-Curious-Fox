@@ -38,6 +38,32 @@ const Home: React.FC<HomeProps> = ({ isDarkMode, user: propUser }) => {
           src={MASCOT_IMAGE}
           className="absolute inset-0 w-full h-full object-cover"
         />
+
+        {/* Profile Info Top Right */}
+        {user && (
+          <div className="absolute top-6 right-8 z-20 flex items-center gap-4">
+            <div className="bg-black/40 backdrop-blur-md px-4 py-2 rounded-2xl border border-white/20 flex items-center gap-3 shadow-xl">
+              <div className="text-right hidden sm:block">
+                <div className="text-sm font-bold text-white">{user.firstName} {user.lastName}</div>
+                <div className="text-[10px] uppercase tracking-widest text-orange-300">{user.usn || user.email}</div>
+              </div>
+              <div className="w-10 h-10 rounded-full bg-orange-500 border-2 border-white/20 flex items-center justify-center text-white font-black shadow-lg cursor-pointer" onClick={() => navigate('/profile')}>
+                {user.firstName?.[0] || 'U'}
+              </div>
+              <button 
+                onClick={() => {
+                  localStorage.removeItem('curious_fox_user');
+                  window.location.reload();
+                }}
+                className="ml-2 p-2 bg-red-500/20 text-red-100 rounded-xl hover:bg-red-500 transition-colors"
+                title="Logout"
+              >
+                <Icons.LogOut size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="absolute inset-0 bg-gradient-to-r from-orange-600/95 via-orange-600/80 to-orange-600/40 md:to-transparent flex items-center px-8 md:px-16 py-8 md:py-0">
           <div className="w-full grid md:grid-cols-12 gap-8 items-center">
             {/* Left Side: Heading */}

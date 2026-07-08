@@ -333,7 +333,8 @@ app.post('/api/chats/:id/messages', requireAuth, async (req, res) => {
         query: content, 
         limit: 10, 
         mode: await getChatMode(chatId),
-        context_texts: contextTexts      // <-- ADDED: pass user chunks
+        context_texts: contextTexts,
+        session_id: chatId
       })
     });
     const data = await response.json();

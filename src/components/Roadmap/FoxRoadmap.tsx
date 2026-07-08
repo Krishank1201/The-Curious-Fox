@@ -128,20 +128,6 @@ const FoxRoadmap: React.FC<FoxRoadmapProps> = ({
         
         {/* Sidebar: Dr. Fox Mentor */}
         <div className="lg:w-96 p-8 border-r border-white/10 overflow-y-auto custom-scrollbar flex flex-col gap-6">
-          <div className="p-8 rounded-[3rem] glass-card border-2 border-orange-500/20 bg-orange-500/5 relative overflow-hidden group">
-            <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-30 transition-all scale-150"><Icons.Flame size={80} /></div>
-            <div className="flex items-center gap-4 mb-6">
-               <div className="w-12 h-12 rounded-2xl bg-orange-500 flex items-center justify-center text-white shadow-xl"><Icons.Bot /></div>
-               <h3 className="font-black uppercase text-xs tracking-widest">Mentor: Dr. Fox</h3>
-            </div>
-            <p className="text-sm italic leading-relaxed opacity-80 mb-6">
-              "{roadmap.mentor_message}"
-            </p>
-            <div className="pt-6 border-t border-white/10 flex items-center gap-4">
-               <div className="w-10 h-10 rounded-full border-2 border-orange-500 flex items-center justify-center font-black text-orange-500 text-xs">A</div>
-               <span className="text-[10px] font-bold uppercase opacity-40">Profile: {initialRoadmap.curation_id}</span>
-            </div>
-          </div>
 
           {activeModule ? (
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="p-8 rounded-[3rem] glass-card border border-white/10 space-y-6">

@@ -197,7 +197,7 @@ const LearnerProfile: React.FC<Props> = ({ userId = 'me', isDarkMode = true }) =
           </div>
 
           {/* Quick Action Bar */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-8">
             <button
               onClick={() => navigate('/assessment')}
               className={`p-4 rounded-2xl border transition-all active:scale-95 hover:scale-[1.02] flex flex-col items-center gap-2 ${
@@ -208,17 +208,6 @@ const LearnerProfile: React.FC<Props> = ({ userId = 'me', isDarkMode = true }) =
             >
               <Icons.ClipboardCheck className="w-6 h-6" />
               <span className="text-xs font-bold">Take Assessment</span>
-            </button>
-            <button
-              onClick={() => navigate('/chat')}
-              className={`p-4 rounded-2xl border transition-all active:scale-95 hover:scale-[1.02] flex flex-col items-center gap-2 ${
-                isDarkMode
-                  ? 'bg-orange-500/10 border-orange-500/20 hover:bg-orange-500/20 text-orange-400'
-                  : 'bg-orange-50 border-orange-200 hover:bg-orange-100 text-orange-600'
-              }`}
-            >
-              <Icons.MessageSquare className="w-6 h-6" />
-              <span className="text-xs font-bold">Chat with Dr. Fox</span>
             </button>
             <button
               onClick={() => navigate('/quiz')}

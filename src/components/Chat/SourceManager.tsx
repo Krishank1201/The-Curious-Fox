@@ -45,25 +45,27 @@ const SourceManager: React.FC<SourceManagerProps> = ({ chatId, sources, onUpload
       </div>
       <div className="flex-1 overflow-y-auto p-4 space-y-2">
         {sources.map(src => (
-          <div key={src.id} className={`flex items-center gap-2 text-sm p-2 rounded-lg transition-colors group ${isDarkMode ? 'bg-white/5 hover:bg-white/10' : 'bg-orange-50 hover:bg-orange-100'}`}>
-            <FileText size={14} className="text-orange-500 flex-shrink-0" />
-            <span className="truncate flex-1" title={src.source_name}>{src.source_name}</span>
-            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              <button 
-                onClick={() => onViewMindmap(src.source_name)}
-                className="p-1 rounded-md bg-blue-500/10 text-blue-500 hover:bg-blue-500/20"
-                title="View Mindmap"
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M18 9v2a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9"></path><circle cx="6" cy="6" r="3"></circle><circle cx="18" cy="6" r="3"></circle><path d="M12 15v6"></path></svg>
-              </button>
+          <div key={src.id} className={`flex flex-col gap-2 text-sm p-3 rounded-xl transition-colors ${isDarkMode ? 'bg-white/5 border border-white/10' : 'bg-orange-50 border border-orange-100'}`}>
+            <div className="flex items-center gap-2">
+              <FileText size={14} className="text-orange-500 flex-shrink-0" />
+              <span className="truncate flex-1 font-bold" title={src.source_name}>{src.source_name}</span>
               <button 
                 onClick={() => onDelete(src.source_name)}
-                className="p-1 rounded-md bg-red-500/10 text-red-500 hover:bg-red-500/20"
+                className="p-1.5 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white transition-all"
                 title="Delete Source"
               >
                 <X size={14} />
               </button>
             </div>
+            
+            <button 
+              onClick={() => onViewMindmap(src.source_name)}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-blue-500/10 text-blue-500 hover:bg-blue-500 hover:text-white transition-all font-bold text-xs"
+              title="Generate Mindmap"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M18 9v2a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9"></path><circle cx="6" cy="6" r="3"></circle><circle cx="18" cy="6" r="3"></circle><path d="M12 15v6"></path></svg>
+              Generate Mind Map
+            </button>
           </div>
         ))}
         {sources.length === 0 && (
