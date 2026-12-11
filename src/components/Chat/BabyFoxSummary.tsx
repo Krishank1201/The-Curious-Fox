@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Award, TrendingUp, Target, X, Sparkles } from 'lucide-react';
+import { Award, TrendingUp, Target, X, Sparkles, GraduationCap, RotateCcw } from 'lucide-react';
 
 interface BabyFoxSummaryProps {
   summary: string;
@@ -9,6 +9,9 @@ interface BabyFoxSummaryProps {
   misconceptions?: string[];
   roundNumber: number;
   onDismiss: () => void;
+  onExplainGaps?: () => void;
+  onRetryWeakAreas?: () => void;
+  isActionDisabled?: boolean;
   isDarkMode: boolean;
 }
 
@@ -20,6 +23,9 @@ const BabyFoxSummary: React.FC<BabyFoxSummaryProps> = ({
   misconceptions,
   roundNumber,
   onDismiss,
+  onExplainGaps,
+  onRetryWeakAreas,
+  isActionDisabled = false,
   isDarkMode,
 }) => {
   const [animatedScore, setAnimatedScore] = useState(0);
@@ -201,6 +207,44 @@ const BabyFoxSummary: React.FC<BabyFoxSummaryProps> = ({
           </div>
         )}
       </div>
+
+      {/* Post-Report Actions */}
+      {(onExplainGaps || onRetryWeakAreas) && (
+        <div
+          className="px-5 py-3 flex flex-wrap items-center gap-2.5 border-t"
+          style={{
+            borderColor: isDarkMode ? 'rgba(251, 146, 60, 0.2)' : 'rgba(251, 146, 60, 0.25)',
+            background: isDarkMode ? 'rgba(0, 0, 0, 0.2)' : 'rgba(255, 255, 255, 0.45)',
+          }}
+        >
+          {onExplainGaps && (
+            <button
+              type="button"
+              onClick={onExplainGaps}
+              disabled={isActionDisabled}
+              className="flex-1 min-w-[180px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-orange-500 text-white hover:bg-orange-600 transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
+            >
+              <GraduationCap size={15} />
+              <span>Explain My Gaps (Ask Dr. Fox)</span>
+            </button>
+          )}
+          {onRetryWeakAreas && (
+            <button
+              type="button"
+              onClick={onRetryWeakAreas}
+              disabled={isActionDisabled}
+              className={`flex-1 min-w-[180px] inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
+                isDarkMode
+                  ? 'bg-purple-500/20 border-purple-400/40 text-purple-200 hover:bg-purple-500/30'
+                  : 'bg-purple-100 border-purple-300 text-purple-800 hover:bg-purple-200'
+              }`}
+            >
+              <RotateCcw size={14} />
+              <span>Retry Weak Areas (Round {roundNumber + 1})</span>
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 };

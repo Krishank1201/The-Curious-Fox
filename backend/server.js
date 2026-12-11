@@ -13,6 +13,8 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+const getRagBaseUrl = () => (process.env.RAG_SERVICE_URL || 'http://127.0.0.1:5002').replace(/\/$/, '');
+
 // Temporary in-memory chunk store for Phase 2
 const tempChunks = {};
 
@@ -306,11 +308,83 @@ app.get('/api/chats/:id/sources', requireAuth, async (req, res) => {
   }
 });
 
+// ========== AUTO CHAT TITLE GENERATION ==========
+app.post('/api/chats/:id/generate-title', requireAuth, async (req, res) => {
+  try {
+    const user_id = req.user.id;
+    const { id } = req.params;
+    const { message } = req.body;
+
+    if (!message || typeof message !== 'string') {
+      return res.status(400).json({ error: 'message is required' });
+    }
+
+    const { data: existing, error: e1 } = await supabase
+      .from('chats')
+      .select('id, user_id, title')
+      .eq('id', id)
+      .single();
+    if (e1) throw e1;
+    if (!existing || existing.user_id !== user_id) {
+      return res.status(403).json({ error: 'Not authorized' });
+    }
+
+    let generatedTitle = message.trim().split(/\s+/).slice(0, 5).join(' ') || 'New Chat';
+    try {
+      const ragRes = await fetch(`${getRagBaseUrl()}/rag/generate-title`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message }),
+      });
+      if (ragRes.ok) {
+        const titleData = await ragRes.json();
+        if (titleData?.title) {
+          generatedTitle = titleData.title;
+        }
+      }
+    } catch (ragErr) {
+      console.warn('RAG title generation fallback used:', ragErr.message);
+    }
+
+    const { data: updated, error: updateErr } = await supabase
+      .from('chats')
+      .update({ title: generatedTitle, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .select()
+      .single();
+    if (updateErr) throw updateErr;
+
+    return res.json({ title: updated.title, chat: updated });
+  } catch (err) {
+    console.error('Generate title error:', err);
+    return res.status(500).json({ error: 'Failed to generate chat title' });
+  }
+});
+
 // ========== MESSAGES ROUTE (ONLY ONCE) ==========
 app.post('/api/chats/:id/messages', requireAuth, async (req, res) => {
   const { id: chatId } = req.params;
   const { content } = req.body;
-  const userId = req.user.id;
+  const mode = await getChatMode(chatId);
+
+  // Fetch recent conversation history before inserting the current message
+  let historyTexts = [];
+  try {
+    const { data: recentMsgs } = await supabase
+      .from('messages')
+      .select('role, content')
+      .eq('chat_id', chatId)
+      .order('created_at', { ascending: false })
+      .limit(8);
+    if (Array.isArray(recentMsgs) && recentMsgs.length > 0) {
+      const speaker = mode === 'baby_fox' ? 'Baby Fox' : 'Dr. Fox';
+      historyTexts = recentMsgs
+        .reverse()
+        .map(m => `${m.role === 'user' ? 'Student' : speaker}: ${m.content || ''}`);
+    }
+  } catch (histErr) {
+    console.warn('Failed to fetch recent chat history:', histErr.message);
+  }
 
   // Store user message
   const { error: userMsgError } = await supabase
@@ -318,39 +392,57 @@ app.post('/api/chats/:id/messages', requireAuth, async (req, res) => {
     .insert({ chat_id: chatId, role: 'user', content });
   if (userMsgError) return res.status(500).json({ error: userMsgError.message });
 
-  // Get user-uploaded chunks for this chat (from memory)
+  // Get user-uploaded chunks for this chat (from memory fallback if any)
   const userChunks = tempChunks[chatId] || [];
-  const contextTexts = userChunks.map(chunk => chunk.text);
+  const contextTexts = [...historyTexts, ...userChunks.map(chunk => chunk.text)];
 
   // Call Python RAG service
-  let answer = '', sources = [];
+  let answer = '', sources = [], images = [];
   try {
-    const ragUrl = process.env.RAG_SERVICE_URL ? `${process.env.RAG_SERVICE_URL}/rag/generate` : 'http://127.0.0.1:5002/rag/generate';
+    const ragUrl = `${getRagBaseUrl()}/rag/generate`;
     const response = await fetch(ragUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ 
         query: content, 
         limit: 10, 
-        mode: await getChatMode(chatId),
-        context_texts: contextTexts      // <-- ADDED: pass user chunks
+        mode,
+        context_texts: contextTexts,
+        session_id: chatId
       })
     });
     const data = await response.json();
     answer = data.answer;
-    sources = data.sources;
+    sources = Array.isArray(data.sources) ? data.sources : [];
+    images = Array.isArray(data.images) ? data.images : [];
   } catch (err) {
     console.error('RAG service error:', err);
     answer = "I'm having trouble connecting to my knowledge base. Please try again.";
   }
 
+  // Persist image references inside sources JSONB so chat reloads retain inline figures
+  const storedSources = [...sources];
+  const existingUrls = new Set(storedSources.map(s => s?.url).filter(Boolean));
+  for (const img of images) {
+    if (img?.url && !existingUrls.has(img.url)) {
+      existingUrls.add(img.url);
+      storedSources.push({
+        type: 'image',
+        url: img.url,
+        source_name: img.source_name || 'PDF Figure',
+        page_num: img.page_num || '',
+        caption: img.caption || ''
+      });
+    }
+  }
+
   // Store assistant message
   const { error: assistantError } = await supabase
     .from('messages')
-    .insert({ chat_id: chatId, role: 'assistant', content: answer, sources });
+    .insert({ chat_id: chatId, role: 'assistant', content: answer, sources: storedSources });
   if (assistantError) return res.status(500).json({ error: assistantError.message });
 
-  res.json({ success: true, message: { role: 'assistant', content: answer, sources } });
+  res.json({ success: true, message: { role: 'assistant', content: answer, sources: storedSources, images } });
 });
 
 app.post('/api/chats/:id/upload', requireAuth, upload.single('file'), async (req, res) => {
@@ -368,10 +460,39 @@ app.post('/api/chats/:id/upload', requireAuth, upload.single('file'), async (req
     if (!chat || chat.user_id !== user_id) return res.status(403).json({ error: 'Not authorized' });
 
     const buffer = req.file.buffer;
-    const parsed = await pdf(buffer);
-    const text = parsed.text || '';
-    const pieces = chunkText(text, 400).map((t) => ({ text: t, embedding: null }));
-    tempChunks[id] = pieces;
+    let piecesCount = 0;
+    let imagesCount = 0;
+    let images = [];
+
+    // Prefer Python RAG PyMuPDF extractor (extracts text + embedded figures)
+    let ragUploaded = false;
+    try {
+      const form = new FormData();
+      form.append('file', new Blob([buffer], { type: req.file.mimetype || 'application/pdf' }), req.file.originalname);
+      const ragUploadRes = await fetch(`${getRagBaseUrl()}/rag/upload?session_id=${encodeURIComponent(id)}`, {
+        method: 'POST',
+        body: form,
+      });
+      if (ragUploadRes.ok) {
+        const ragData = await ragUploadRes.json();
+        if (ragData?.success) {
+          ragUploaded = true;
+          piecesCount = ragData.chunks_count || 0;
+          imagesCount = ragData.images_count || 0;
+          images = ragData.images || [];
+        }
+      }
+    } catch (ragErr) {
+      console.warn('RAG upload forwarding failed, using pdf-parse fallback:', ragErr.message);
+    }
+
+    if (!ragUploaded) {
+      const parsed = await pdf(buffer);
+      const text = parsed.text || '';
+      const pieces = chunkText(text, 400).map((t) => ({ text: t, embedding: null }));
+      tempChunks[id] = pieces;
+      piecesCount = pieces.length;
+    }
 
     const { data: src, error: e2 } = await supabase
       .from('uploaded_sources')
@@ -380,7 +501,7 @@ app.post('/api/chats/:id/upload', requireAuth, upload.single('file'), async (req
       .single();
     if (e2) throw e2;
 
-    return res.status(201).json({ piecesCount: pieces.length, source: src });
+    return res.status(201).json({ piecesCount, imagesCount, images, source: src });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Failed to process upload' });

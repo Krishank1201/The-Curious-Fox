@@ -13,11 +13,8 @@ child_chunk_size: 150       # Characters - indexed for retrieval
 child_overlap: 50           # Characters - child chunk overlap
 
 
-# Qdrant Configuration (Local)
-qdrant_host: "d4ea9165-320a-4363-8a34-933efc6c43e4.australia-southeast1-0.gcp.cloud.qdrant.io"
-qdrant_port: 6333
-qdrant_collection: "rag_documents_cohere"
-qdrant_api_key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhY2Nlc3MiOiJtIiwic3ViamVjdCI6ImFwaS1rZXk6YjVkNWRhOTktYjQ0MS00MDVmLTk3YzYtZjhmMmFhOGQ0NWJlIn0.mJcgktrahTtyUHt2TFLBWq5_6TXHckD2sBRKHInTSUA"
+# Weaviate Configuration (set WEAVIATE_URL and WEAVIATE_API_KEY in .env)
+weaviate_collection: "RagDocumentsCohere"
 
 # Embedding Configuration
 embedding_model: "sentence-transformers/all-mpnet-base-v2"
@@ -38,14 +35,11 @@ hybrid_weights:
   vector: 0.6
 
 
-# Admin Files (Update these paths!)
+# Admin Files
 admin_pdf_paths:
+  - "data/Apriori.pdf"
+  - "data/K_Means.pdf"
+  - "data/K_Means_Coding.pdf"
+  - "data/K_Means_Question_Bank.pdf"
   - "data/PCA.pdf"
-  - "data/PCA_Coding.pdf"
   - "data/PCA_Question_Bank.pdf"
-  - "data/KMeans.pdf"
-  - "data/KMeans_Coding.pdf"
-  - "data/KMeans_Question_Bank.pdf"
-  - "data/APRIORI.pdf"
-  - "data/apriori_Coding.pdf"
-  - "data/Apriori_Question_Bank.pdf"

@@ -27,3 +27,4 @@ dist-ssr
 backend/.env
 .env
 __pycache__/
+extracted_images/

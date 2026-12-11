@@ -16,11 +16,27 @@ export interface Chat {
   updated_at: string;
 }
 
+export interface ChatImage {
+  url: string;
+  source_name: string;
+  page_num?: number | string;
+  caption?: string;
+}
+
+export interface MessageSource {
+  source_name: string;
+  page_num: number | string;
+  url?: string;
+  caption?: string;
+  type?: string;
+}
+
 export interface Message {
   id: string;
   role: 'user' | 'assistant';
   content: string;
-  sources?: Array<{ source_name: string; page_num: number | string; url?: string }>;
+  sources?: MessageSource[];
+  images?: ChatImage[];
   created_at: string;
 }
 
@@ -65,6 +81,17 @@ export const chatApi = {
       headers: getAuthHeader(),
     });
     if (!res.ok) throw new Error('Failed to delete chat');
+  },
+
+  generateTitle: async (id: string, message: string): Promise<string> => {
+    const res = await fetch(`${API_BASE}/chats/${id}/generate-title`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+      body: JSON.stringify({ message }),
+    });
+    if (!res.ok) throw new Error('Failed to generate title');
+    const data = await res.json();
+    return data.title;
   },
 
   // Messages

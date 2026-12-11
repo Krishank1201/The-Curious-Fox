@@ -22,6 +22,9 @@ interface ChatAreaProps {
     round: number;
   } | null;
   onDismissSummary?: () => void;
+  onExplainGaps?: () => void;
+  onRetryWeakAreas?: () => void;
+  completedRound?: number | null;
   isSummaryLoading?: boolean;
 }
 
@@ -34,6 +37,9 @@ const ChatArea: React.FC<ChatAreaProps> = ({
   isDarkMode,
   summaryData,
   onDismissSummary,
+  onExplainGaps,
+  onRetryWeakAreas,
+  completedRound,
   isSummaryLoading,
 }) => {
   const [input, setInput] = useState('');
@@ -85,7 +91,14 @@ const ChatArea: React.FC<ChatAreaProps> = ({
 
         ) : (
           messages.map(msg => (
-            <MessageBubble key={msg.id} role={msg.role} content={msg.content} sources={msg.sources} isDarkMode={isDarkMode} />
+            <MessageBubble
+              key={msg.id}
+              role={msg.role}
+              content={msg.content}
+              sources={msg.sources}
+              images={msg.images}
+              isDarkMode={isDarkMode}
+            />
           ))
         )}
 
@@ -109,6 +122,9 @@ const ChatArea: React.FC<ChatAreaProps> = ({
             misconceptions={summaryData.misconceptions}
             roundNumber={summaryData.round}
             onDismiss={onDismissSummary}
+            onExplainGaps={onExplainGaps}
+            onRetryWeakAreas={onRetryWeakAreas}
+            isActionDisabled={isLoading}
             isDarkMode={isDarkMode}
           />
         )}
@@ -117,13 +133,28 @@ const ChatArea: React.FC<ChatAreaProps> = ({
         <div ref={messagesEndRef} />
       </div>
       <form onSubmit={handleSubmit} className="p-4 border-t border-inherit">
+        {completedRound && (
+          <div className={`mb-2.5 px-3 py-1.5 rounded-xl text-xs font-medium flex items-center justify-between gap-2 border ${
+            isDarkMode
+              ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+              : 'bg-amber-50 border-amber-200 text-amber-800'
+          }`}>
+            <span>🐣 Round {completedRound} complete — choose an action above or type to continue...</span>
+          </div>
+        )}
         <div className="flex gap-2 items-end">
           <textarea
             ref={textareaRef}
             value={input}
             onChange={(e) => { setInput(e.target.value); adjustHeight(); }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSubmit(e); } }}
-            placeholder={mode === 'dr_fox' ? 'Ask Dr. Fox anything...' : 'Answer Baby Fox\'s question...'}
+            placeholder={
+              completedRound
+                ? `Round ${completedRound} complete — choose an action above or type to continue...`
+                : mode === 'dr_fox'
+                  ? 'Ask Dr. Fox anything...'
+                  : 'Answer Baby Fox\'s question...'
+            }
             rows={1}
             className={`flex-1 px-4 py-3 rounded-2xl resize-none outline-none transition-all ${
               isDarkMode ? 'bg-white/5 border-white/10 focus:border-orange-500' : 'bg-orange-50 border-orange-200 focus:border-orange-500'

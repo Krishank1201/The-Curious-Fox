@@ -1,5 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { chatApi, Chat, Message, UploadedSource } from '../services/chatApi';
+import {
+  advanceBabyFoxRound,
+  BABY_FOX_SUMMARY_INTERVAL,
+  BabyFoxRoundState,
+  buildExplainGapsPrompt,
+  buildRetryWeakAreasPrompt,
+  formatBabyFoxRoundHistory,
+  getInitialBabyFoxState,
+} from '../services/babyFoxRound';
 import Sidebar from '../components/Chat/Sidebar';
 import ChatArea from '../components/Chat/ChatArea';
 import SourceManager from '../components/Chat/SourceManager';
@@ -12,8 +21,8 @@ const RAG_BASE_URL = import.meta.env.VITE_RAG_URL || 'http://127.0.0.1:5002';
 const RAG_URL = `${RAG_BASE_URL}/rag/generate`;
 const RAG_UPLOAD_URL = `${RAG_BASE_URL}/rag/upload`;
 const RAG_SUMMARY_URL = `${RAG_BASE_URL}/rag/baby-fox-summary`;
+const RAG_TITLE_URL = `${RAG_BASE_URL}/rag/generate-title`;
 const SESSION_ID = `session-${Date.now()}`;
-const SUMMARY_INTERVAL = 5; // Show summary every N baby fox exchanges
 
 const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   const [chats, setChats] = useState<Chat[]>([]);
@@ -31,11 +40,12 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
     messagesRef.current = messages;
   }, [messages]);
 
-  // Baby Fox summary tracking
-  const [babyFoxExchanges, setBabyFoxExchanges] = useState(0);
+  // Baby Fox summary tracking (ref avoids stale closures across async turns)
+  const babyFoxRoundRef = useRef<BabyFoxRoundState>({ answeredCount: 0, awaitingAnswer: false });
   const [summaryData, setSummaryData] = useState<{
     summary: string; score: number; strengths: string[]; improvements: string[]; misconceptions: string[]; round: number;
   } | null>(null);
+  const [completedRound, setCompletedRound] = useState<number | null>(null);
   const [isSummaryLoading, setIsSummaryLoading] = useState(false);
   // For direct mode: keep local message history when Supabase backend is unavailable
   const localIdCounter = useRef(0);
@@ -48,10 +58,13 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
   // Load messages & sources when chat changes
   useEffect(() => {
     if (currentChatId && backendAvailable) {
-      loadMessages(currentChatId);
-      loadSources(currentChatId);
       const chat = chats.find(c => c.id === currentChatId);
+      const nextMode = chat?.mode || mode;
       if (chat) setMode(chat.mode);
+      setSummaryData(null);
+      setCompletedRound(null);
+      loadMessages(currentChatId, nextMode);
+      loadSources(currentChatId);
     }
   }, [currentChatId]);
 
@@ -79,11 +92,12 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
     }
   };
 
-  const loadMessages = async (chatId: string) => {
+  const loadMessages = async (chatId: string, chatMode: 'dr_fox' | 'baby_fox' = mode) => {
     if (!backendAvailable) return;
     try {
       const data = await chatApi.getMessages(chatId);
       setMessages(data);
+      babyFoxRoundRef.current = getInitialBabyFoxState(data, chatMode);
     } catch (err) {
       console.error('Failed to load messages', err);
     }
@@ -106,8 +120,9 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
       setMessages([]);
       setSources([]);
       setError(null);
-      setBabyFoxExchanges(0);
+      babyFoxRoundRef.current = { answeredCount: 0, awaitingAnswer: false };
       setSummaryData(null);
+      setCompletedRound(null);
       return;
     }
     try {
@@ -116,8 +131,9 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
       setCurrentChatId(newChat.id);
       setMessages([]);
       setSources([]);
-      setBabyFoxExchanges(0);
+      babyFoxRoundRef.current = { answeredCount: 0, awaitingAnswer: false };
       setSummaryData(null);
+      setCompletedRound(null);
     } catch (err) {
       console.error('Failed to create chat', err);
       setError('Failed to create chat. Check your connection.');
@@ -139,9 +155,52 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
     }
   };
 
-  const handleSendMessage = async (content: string) => {
+  const generateAndSaveChatTitle = async (chatId: string, firstMessage: string) => {
+    try {
+      let generatedTitle = '';
+      if (backendAvailable && chatId !== 'local-chat') {
+        generatedTitle = await chatApi.generateTitle(chatId, firstMessage);
+      } else {
+        const res = await fetch(RAG_TITLE_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: firstMessage }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          generatedTitle = data?.title || '';
+        }
+      }
+
+      if (generatedTitle.trim()) {
+        setChats(prev =>
+          prev.map(c => (c.id === chatId ? { ...c, title: generatedTitle.trim() } : c))
+        );
+      }
+    } catch (err) {
+      console.warn('Auto chat title generation skipped:', err);
+    }
+  };
+
+  const handleSendMessage = async (
+    content: string,
+    overrideMode?: 'dr_fox' | 'baby_fox'
+  ) => {
+    const activeMode = overrideMode || mode;
     setError(null);
+    setCompletedRound(null);
     setIsLoading(true);
+
+    const activeChatId = currentChatId || 'local-chat';
+    const activeChat = chats.find(c => c.id === activeChatId);
+    const isFirstPrompt =
+      !messages.some(m => m.role === 'user') &&
+      (!activeChat || activeChat.title === 'New Chat' || activeChat.title === 'Dr. Fox Chat');
+
+    if (isFirstPrompt) {
+      // Fire title generation asynchronously in parallel without blocking the main chat response
+      void generateAndSaveChatTitle(activeChatId, content);
+    }
 
     // Add user message immediately (optimistic)
     const userMsgId = `local-user-${++localIdCounter.current}`;
@@ -156,13 +215,13 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
     try {
       if (backendAvailable && currentChatId && currentChatId !== 'local-chat') {
         // Full flow: Express → Supabase → RAG
-        const assistantMsg = await chatApi.sendMessage(currentChatId, content);
-        await loadMessages(currentChatId);
+        await chatApi.sendMessage(currentChatId, content);
+        await loadMessages(currentChatId, activeMode);
       } else {
         // Direct RAG fallback: call Python backend directly
         // Build conversation history for context
         const conversationHistory = messages.slice(-6).map(m => 
-          `${m.role === 'user' ? 'Student' : (mode === 'baby_fox' ? 'Baby Fox' : 'Dr. Fox')}: ${m.content}`
+          `${m.role === 'user' ? 'Student' : (activeMode === 'baby_fox' ? 'Baby Fox' : 'Dr. Fox')}: ${m.content}`
         );
         conversationHistory.push(`Student: ${content}`);
 
@@ -172,7 +231,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
           body: JSON.stringify({
             query: content,
             limit: 10,
-            mode: mode,
+            mode: activeMode,
             context_texts: conversationHistory,
             session_id: SESSION_ID,
           }),
@@ -189,19 +248,21 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
           role: 'assistant',
           content: data.answer || "I'm having trouble generating a response.",
           sources: data.sources,
+          images: data.images || [],
           created_at: new Date().toISOString(),
         };
         setMessages(prev => [...prev, assistantMsg]);
       }
 
-      // Track Baby Fox exchanges and trigger summary after every SUMMARY_INTERVAL
-      // This runs for BOTH backend and direct RAG modes
-      if (mode === 'baby_fox') {
-        const newCount = babyFoxExchanges + 1;
-        setBabyFoxExchanges(newCount);
-        if (newCount > 0 && newCount % SUMMARY_INTERVAL === 0) {
-          // Small delay to let messages state update
-          setTimeout(() => fetchBabyFoxSummary(newCount), 500);
+      // Track completed Baby Fox Q&A exchanges (only triggers AFTER user replies to Baby Fox's 5th question)
+      if (activeMode === 'baby_fox') {
+        const { nextState, shouldTriggerSummary, roundNumber } = advanceBabyFoxRound(
+          babyFoxRoundRef.current,
+          BABY_FOX_SUMMARY_INTERVAL
+        );
+        babyFoxRoundRef.current = nextState;
+        if (shouldTriggerSummary) {
+          setTimeout(() => fetchBabyFoxSummary(roundNumber), 500);
         }
       }
     } catch (err: any) {
@@ -220,14 +281,12 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
     }
   };
 
-  const fetchBabyFoxSummary = async (exchangeCount: number) => {
+  const fetchBabyFoxSummary = async (roundNumber: number) => {
     setIsSummaryLoading(true);
     try {
-      // Read latest messages from ref (state updater trick doesn't work with React 18 batching)
+      // Read latest messages from ref and format completed Q1..Q5 + A1..A5 pairs
       const currentMessages = messagesRef.current;
-      const allMessages = currentMessages.slice(-SUMMARY_INTERVAL * 2).map(m =>
-        `${m.role === 'user' ? 'Student' : 'Baby Fox'}: ${m.content}`
-      );
+      const allMessages = formatBabyFoxRoundHistory(currentMessages, BABY_FOX_SUMMARY_INTERVAL);
       const response = await fetch(RAG_SUMMARY_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -244,8 +303,9 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
           strengths: data.strengths || [],
           improvements: data.improvements || [],
           misconceptions: data.misconceptions || [],
-          round: Math.floor(exchangeCount / SUMMARY_INTERVAL),
+          round: roundNumber,
         });
+        setCompletedRound(roundNumber);
       }
     } catch (err) {
       console.error('Failed to fetch Baby Fox summary:', err);
@@ -258,18 +318,48 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
     setSummaryData(null);
   };
 
-  const handleToggleMode = async () => {
-    const newMode = mode === 'dr_fox' ? 'baby_fox' : 'dr_fox';
-    setMode(newMode);
+  const setChatMode = async (targetMode: 'dr_fox' | 'baby_fox') => {
+    setMode(targetMode);
+    babyFoxRoundRef.current = { answeredCount: 0, awaitingAnswer: false };
+    setSummaryData(null);
+    setCompletedRound(null);
 
     if (backendAvailable && currentChatId && currentChatId !== 'local-chat') {
       try {
-        await chatApi.updateChat(currentChatId, { mode: newMode });
-        setChats(prev => prev.map(c => c.id === currentChatId ? { ...c, mode: newMode } : c));
+        await chatApi.updateChat(currentChatId, { mode: targetMode });
+        setChats(prev => prev.map(c => c.id === currentChatId ? { ...c, mode: targetMode } : c));
       } catch (err) {
         console.error('Failed to update mode on server', err);
       }
     }
+  };
+
+  const handleExplainGaps = async () => {
+    if (!summaryData || isLoading) return;
+    const prompt = buildExplainGapsPrompt(
+      summaryData.round,
+      summaryData.improvements,
+      summaryData.misconceptions
+    );
+    await setChatMode('dr_fox');
+    await handleSendMessage(prompt, 'dr_fox');
+  };
+
+  const handleRetryWeakAreas = async () => {
+    if (!summaryData || isLoading) return;
+    const nextRound = summaryData.round + 1;
+    const prompt = buildRetryWeakAreasPrompt(
+      nextRound,
+      summaryData.improvements,
+      summaryData.misconceptions
+    );
+    await setChatMode('baby_fox');
+    await handleSendMessage(prompt, 'baby_fox');
+  };
+
+  const handleToggleMode = async () => {
+    const newMode = mode === 'dr_fox' ? 'baby_fox' : 'dr_fox';
+    await setChatMode(newMode);
   };
 
   const handleUpload = async (file: File) => {
@@ -338,6 +428,9 @@ const ChatPage: React.FC<ChatPageProps> = ({ isDarkMode }) => {
         isDarkMode={isDarkMode}
         summaryData={summaryData}
         onDismissSummary={handleDismissSummary}
+        onExplainGaps={handleExplainGaps}
+        onRetryWeakAreas={handleRetryWeakAreas}
+        completedRound={completedRound}
         isSummaryLoading={isSummaryLoading}
       />
       <SourceManager
